@@ -1,8 +1,15 @@
 """Shared pytest fixtures for CareerOS unit and API integration tests."""
 
 from collections.abc import Generator
+from pathlib import Path
+import sys
+
 import pytest
 from fastapi.testclient import TestClient
+
+_ROOT_DIR = str(Path(__file__).resolve().parent.parent)
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
 
 from app.core.config import get_settings
 from app.main import app, create_app
