@@ -20,24 +20,29 @@
 
   const DEFAULT_TRACK_META = {
     ai_ml_engineer: {
-      title: "AI / ML Engineer",
-      tagline: "Build LLM systems, RAG pipelines, and production ML APIs",
+      title: "AI & ML Systems Engineer",
+      tagline: "Build RAG pipelines, fine-tuned models, and production inference APIs",
+      core_skills: ["Python", "PyTorch", "RAG & Vector DBs", "FastAPI", "LLM Evaluation", "Docker"],
     },
     fullstack_cloud: {
-      title: "Full-Stack Cloud Developer",
+      title: "Full-Stack & Cloud Engineer",
       tagline: "Ship scalable web apps, APIs, and cloud-native deployments",
+      core_skills: ["TypeScript", "React", "Node.js / FastAPI", "PostgreSQL", "Docker", "AWS / Cloud CI/CD"],
     },
     data_analytics: {
       title: "Data & Analytics Engineer",
       tagline: "Turn messy datasets into SQL pipelines, BI dashboards, and insights",
+      core_skills: ["SQL", "Python", "dbt / Data Modeling", "Pandas & Polars", "BI & Storytelling", "A/B Experimentation"],
     },
     cybersecurity_engineer: {
-      title: "Cybersecurity Engineer",
+      title: "Cybersecurity & AppSec Engineer",
       tagline: "Secure applications, networks, and cloud infrastructure proactively",
+      core_skills: ["Linux & Networking", "OWASP Top 10", "Python Scripting", "Cloud IAM & Zero Trust", "SIEM & Threat Hunting", "Container Security"],
     },
     product_devrel: {
       title: "Product Engineer & DevRel",
       tagline: "Bridge developer tools, technical storytelling, and rapid product shipping",
+      core_skills: ["JavaScript / TypeScript", "API & SDK Design", "Technical Writing", "Public Speaking & Demos", "Open Source Community", "Product Analytics"],
     },
   };
 
@@ -97,7 +102,7 @@
         "I have built small LLM wrappers, now I want a structured path to land an AI/ML engineering internship with production projects.",
       activeTrackId: "ai_ml_engineer",
       completedTaskIds: [],
-      verifiedSkills: ["Python"],
+      verifiedSkills: [],
       shippedProjects: [],
       resumeBullets: [
         "Developed a FastAPI document Q&A prototype using vector search for 200+ PDF notes.",
@@ -116,7 +121,7 @@
         "Final year placements are here. I need to polish my ATS resume, close cloud deployment gaps, and ace technical interviews.",
       activeTrackId: "fullstack_cloud",
       completedTaskIds: [],
-      verifiedSkills: ["JavaScript", "React"],
+      verifiedSkills: [],
       shippedProjects: [],
       resumeBullets: [
         "Engineered a React + Node.js campus event platform serving 600+ active students.",
@@ -146,6 +151,8 @@
       learnModules: [],
       selectedQuizSkill: null,
       verifiedSkills: [],
+      githubProvenSkills: [],
+      evidenceTokens: [],
       projectsData: [],
       shippedProjects: [], // [{project_id, title, tech_stack, resume_bullet}]
       opportunitiesData: [],
@@ -158,6 +165,8 @@
       jobsData: { questions: [], outreach_templates: [] },
       selectedQuestionId: null,
       practicedQuestions: [],
+      schemaVersion: 2,
+      agentActionHistory: [],
       agentMessages: [
         {
           role: "agent",
@@ -194,16 +203,29 @@
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return base;
+      const safeTrack =
+        parsed.activeTrackId && DEFAULT_TRACK_META[parsed.activeTrackId]
+          ? parsed.activeTrackId
+          : base.activeTrackId;
+      const safeHours = Number(parsed.weeklyHours);
+      const safeTimeline = Number(parsed.goalTimelineWeeks);
       return {
         ...base,
         ...parsed,
-        interests: Array.isArray(parsed.interests) ? parsed.interests : base.interests,
-        currentSkills: Array.isArray(parsed.currentSkills) ? parsed.currentSkills : base.currentSkills,
-        completedTaskIds: Array.isArray(parsed.completedTaskIds) ? parsed.completedTaskIds : [],
-        verifiedSkills: Array.isArray(parsed.verifiedSkills) ? parsed.verifiedSkills : [],
+        schemaVersion: 2,
+        activeTrackId: safeTrack,
+        weeklyHours: Number.isFinite(safeHours) ? Math.min(60, Math.max(2, Math.round(safeHours))) : base.weeklyHours,
+        goalTimelineWeeks: Number.isFinite(safeTimeline) ? Math.min(52, Math.max(4, Math.round(safeTimeline))) : base.goalTimelineWeeks,
+        interests: Array.isArray(parsed.interests) ? uniqueCaseInsensitive(parsed.interests) : base.interests,
+        currentSkills: Array.isArray(parsed.currentSkills) ? uniqueCaseInsensitive(parsed.currentSkills) : base.currentSkills,
+        completedTaskIds: Array.isArray(parsed.completedTaskIds) ? uniqueCaseInsensitive(parsed.completedTaskIds) : [],
+        verifiedSkills: Array.isArray(parsed.verifiedSkills) ? uniqueCaseInsensitive(parsed.verifiedSkills) : [],
+        githubProvenSkills: Array.isArray(parsed.githubProvenSkills) ? uniqueCaseInsensitive(parsed.githubProvenSkills) : [],
+        evidenceTokens: Array.isArray(parsed.evidenceTokens) ? parsed.evidenceTokens.filter((t) => typeof t === "string") : [],
         shippedProjects: Array.isArray(parsed.shippedProjects) ? parsed.shippedProjects : [],
         resumeBullets: Array.isArray(parsed.resumeBullets) ? parsed.resumeBullets : base.resumeBullets,
         practicedQuestions: Array.isArray(parsed.practicedQuestions) ? parsed.practicedQuestions : [],
+        agentActionHistory: Array.isArray(parsed.agentActionHistory) ? parsed.agentActionHistory : [],
         agentMessages:
           Array.isArray(parsed.agentMessages) && parsed.agentMessages.length > 0
             ? parsed.agentMessages
@@ -214,6 +236,11 @@
             : {},
       };
     } catch {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage cleanup errors
+      }
       return base;
     }
   }
@@ -382,33 +409,45 @@
   // ========================================================================
   // Readiness Computation & Global UI Sync
   // ========================================================================
+  function countCoreOverlap(userItems, targetItems) {
+    const normUser = (userItems || []).map((s) => String(s || "").trim().toLowerCase()).filter(Boolean);
+    let hits = 0;
+    (targetItems || []).forEach((target) => {
+      const tl = String(target || "").trim().toLowerCase();
+      const parts = tl.split(/[/&]/).map((p) => p.trim()).filter(Boolean);
+      const isHit = normUser.some(
+        (u) => tl.includes(u) || u.includes(tl) || parts.some((p) => p.includes(u) || u.includes(p))
+      );
+      if (isHit) hits += 1;
+    });
+    return hits;
+  }
+
+  function roundHalfUp(numerator, denominator, weight) {
+    if (denominator <= 0 || numerator <= 0) return 0;
+    return Math.min(weight, Math.floor((numerator / denominator) * weight + 0.5));
+  }
+
   function computeReadinessBreakdown() {
-    const skillsCount = state.currentSkills.length;
-    const skillsScore = Math.min(20, Math.round((skillsCount / 8) * 20));
+    const meta = trackCatalog[state.activeTrackId] || DEFAULT_TRACK_META.ai_ml_engineer;
+    const coreSkills = Array.isArray(meta.core_skills) ? meta.core_skills : [];
+    const denom = Math.max(1, coreSkills.length);
 
-    const totalTasks =
-      state.roadmapData && Array.isArray(state.roadmapData.tasks) && state.roadmapData.tasks.length > 0
-        ? state.roadmapData.tasks.length
-        : 8;
-    const roadmapScore = Math.min(
-      25,
-      Math.round((state.completedTaskIds.length / totalTasks) * 25)
+    const selfHits = countCoreOverlap(state.currentSkills, coreSkills);
+    const quizHits = countCoreOverlap(state.verifiedSkills, coreSkills);
+    const gitHits = countCoreOverlap(state.githubProvenSkills, coreSkills);
+
+    const selfScore = roundHalfUp(selfHits, denom, 15);
+    const quizScore = roundHalfUp(quizHits, denom, 25);
+    const taskScore = roundHalfUp(Math.min(8, state.completedTaskIds.length), 8, 25);
+    const uniqueProjects = new Set(
+      (state.shippedProjects || [])
+        .map((p) => String((p && p.title) || "").trim().toLowerCase())
+        .filter(Boolean)
     );
+    const projectScore = Math.min(35, uniqueProjects.size * 12 + Math.min(11, gitHits * 4));
 
-    const verifiedScore = Math.min(20, Math.round((state.verifiedSkills.length / 3) * 20));
-    const projectsScore = Math.min(20, Math.round((state.shippedProjects.length / 2) * 20));
-
-    let launchBonus = 0;
-    if (state.discovered) launchBonus += 4;
-    if (getSavedOpportunityIds().length > 0) launchBonus += 4;
-    if (state.atsResult && state.atsResult.ats_score >= 60) launchBonus += 4;
-    if (state.practicedQuestions.length > 0) launchBonus += 3;
-    const launchScore = Math.min(15, launchBonus);
-
-    const total = Math.min(
-      100,
-      skillsScore + roadmapScore + verifiedScore + projectsScore + launchScore
-    );
+    const total = Math.max(0, Math.min(100, selfScore + quizScore + taskScore + projectScore));
 
     let tier = "Exploring Foundations";
     if (total >= 80) tier = "Internship & Placement Ready";
@@ -419,11 +458,15 @@
       total,
       tier,
       segments: [
-        { label: "Skill Coverage", value: skillsScore, max: 20 },
-        { label: "Roadmap Execution", value: roadmapScore, max: 25 },
-        { label: "Verified Skill Badges", value: verifiedScore, max: 20 },
-        { label: "Shipped Proof-of-Work", value: projectsScore, max: 20 },
-        { label: "Launch & Interview Prep", value: launchScore, max: 15 },
+        { label: "Self-Reported Skills (Awareness)", value: selfScore, max: 15 },
+        { label: "Quiz-Verified Mastery", value: quizScore, max: 25 },
+        { label: "Practical Roadmap Milestones", value: taskScore, max: 25 },
+        { label: "Project & GitHub Proof-of-Work", value: projectScore, max: 35 },
+      ],
+      assumptions: [
+        "Self-reported skills cap at 15/100; listing a skill never auto-completes practical milestones.",
+        "Quiz checks verify concept mastery (up to 25/100); roadmap deliverables add up to 25/100.",
+        "Shipped capstones and verified GitHub repositories carry the highest weight (up to 35/100).",
       ],
     };
   }
@@ -764,6 +807,17 @@
 
       card.appendChild(el("p", "track-why", rec.why_it_fits));
 
+      if (rec.score_breakdown && Object.keys(rec.score_breakdown).length > 0) {
+        const bdRow = el("div", "fit-breakdown-row");
+        bdRow.appendChild(el("span", "badge badge--cyan", `Skills: +${rec.score_breakdown.skill_alignment ?? 0}/45`));
+        bdRow.appendChild(el("span", "badge badge--indigo", `Interests: +${rec.score_breakdown.interest_alignment ?? 0}/45`));
+        bdRow.appendChild(el("span", "badge badge--emerald", `Baseline: +${rec.score_breakdown.baseline ?? 0}`));
+        card.appendChild(bdRow);
+      }
+      if (rec.assumptions_note) {
+        card.appendChild(el("p", "telemetry-sub", rec.assumptions_note));
+      }
+
       const skillsWrap = el("div", "pill-cloud");
       (rec.matched_skills || []).forEach((s) =>
         skillsWrap.appendChild(el("span", "badge badge--emerald", `Matched: ${s}`))
@@ -1005,16 +1059,20 @@
     }
 
     modules.forEach((mod) => {
+      const isGithubProven = hasSkill(state.githubProvenSkills, mod.skill);
       const isVerified = hasSkill(state.verifiedSkills, mod.skill);
       const hasCurrent = hasSkill(state.currentSkills, mod.skill);
       let cls = "badge badge--amber";
       let statusLabel = `${mod.skill} · Gap`;
-      if (isVerified) {
+      if (isGithubProven) {
         cls = "badge badge--emerald";
-        statusLabel = `${mod.skill} · Verified Badge`;
+        statusLabel = `${mod.skill} · GitHub-Proven`;
+      } else if (isVerified) {
+        cls = "badge badge--emerald";
+        statusLabel = `${mod.skill} · Quiz-Verified`;
       } else if (hasCurrent) {
         cls = "badge badge--cyan";
-        statusLabel = `${mod.skill} · Practiced (Unverified)`;
+        statusLabel = `${mod.skill} · Self-Reported`;
       }
       cloud.appendChild(el("span", cls, statusLabel));
     });
@@ -1177,6 +1235,9 @@
       if (result.badge_unlocked) {
         if (!hasSkill(state.verifiedSkills, result.skill_name)) {
           state.verifiedSkills = [...state.verifiedSkills, result.skill_name];
+        }
+        if (result.evidence_token && !state.evidenceTokens.includes(result.evidence_token)) {
+          state.evidenceTokens = [...state.evidenceTokens, result.evidence_token];
         }
         addSkillToState(result.skill_name);
         populateDiscoverFormFromState();
@@ -1464,14 +1525,18 @@
     const skillsEl = document.getElementById("resume-preview-skills");
     skillsEl.replaceChildren();
     state.currentSkills.forEach((skill) => {
+      const githubProven = hasSkill(state.githubProvenSkills, skill);
       const verified = hasSkill(state.verifiedSkills, skill);
-      skillsEl.appendChild(
-        el(
-          "span",
-          `badge ${verified ? "badge--emerald" : "badge--cyan"}`,
-          verified ? `${skill} (Verified)` : skill
-        )
-      );
+      let badgeCls = "badge--cyan";
+      let label = `${skill} (Self-Reported)`;
+      if (githubProven) {
+        badgeCls = "badge--emerald";
+        label = `${skill} (GitHub-Proven)`;
+      } else if (verified) {
+        badgeCls = "badge--emerald";
+        label = `${skill} (Quiz-Verified)`;
+      }
+      skillsEl.appendChild(el("span", `badge ${badgeCls}`, label));
     });
 
     const projEl = document.getElementById("resume-preview-projects");
@@ -1705,16 +1770,34 @@
       box.appendChild(track);
       grid.appendChild(box);
     });
+
+    const assumptionsEl = document.getElementById("jobs-readiness-assumptions");
+    if (assumptionsEl) {
+      assumptionsEl.replaceChildren();
+      (breakdown.assumptions || []).forEach((note) => {
+        assumptionsEl.appendChild(el("li", "", note));
+      });
+    }
   }
 
   async function loadJobsData() {
     setLoading("jobs-loading", true);
     try {
       const data = await apiFetch(`/api/jobs/${encodeURIComponent(state.activeTrackId)}`);
+      const rawTemplates = data ? data.outreach_templates : null;
+      let normalizedTemplates = [];
+      if (Array.isArray(rawTemplates)) {
+        normalizedTemplates = rawTemplates;
+      } else if (rawTemplates && typeof rawTemplates === "object") {
+        const labelMap = { cold_dm: "Direct Cold DM", referral_note: "Warm Referral Note" };
+        normalizedTemplates = Object.entries(rawTemplates).map(([key, body]) => ({
+          title: labelMap[key] || key.replace(/_/g, " ").toUpperCase(),
+          body: String(body || ""),
+        }));
+      }
       state.jobsData = {
         questions: (data && Array.isArray(data.questions)) ? data.questions : [],
-        outreach_templates:
-          data && Array.isArray(data.outreach_templates) ? data.outreach_templates : [],
+        outreach_templates: normalizedTemplates,
       };
       renderInterviewQuestionSelector();
       renderOutreachTemplates();
@@ -1926,7 +2009,7 @@
         msg.suggested_actions.forEach((act) => {
           const btn = el("button", "btn btn--secondary btn--sm", act.label);
           btn.type = "button";
-          btn.addEventListener("click", () => executeAgentAction(act));
+          btn.addEventListener("click", () => requestAgentActionConfirmation(act));
           row.appendChild(btn);
         });
         bubble.appendChild(row);
@@ -1938,8 +2021,54 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  async function executeAgentAction(action) {
+  let pendingAgentAction = null;
+
+  function recordAgentAction(action) {
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    state.agentActionHistory = [
+      `${stamp} · ${action.label} (${action.action_type})`,
+      ...(state.agentActionHistory || []),
+    ].slice(0, 12);
+    renderAgentActionHistory();
+    saveState();
+  }
+
+  function renderAgentActionHistory() {
+    const list = document.getElementById("agent-action-history");
+    if (!list) return;
+    list.replaceChildren();
+    const items = state.agentActionHistory || [];
+    if (items.length === 0) {
+      list.appendChild(el("li", "", "No confirmed Agent actions yet. Click an action button above to review and confirm."));
+      return;
+    }
+    items.forEach((entry) => list.appendChild(el("li", "", entry)));
+  }
+
+  function requestAgentActionConfirmation(action) {
     if (!action) return;
+    const requiresConfirm = action.action_type === "switch_track" || action.action_type === "add_skill";
+    if (!requiresConfirm) {
+      applyAgentAction(action);
+      return;
+    }
+    pendingAgentAction = action;
+    const box = document.getElementById("agent-confirm-box");
+    const text = document.getElementById("agent-confirm-text");
+    if (box && text) {
+      text.textContent =
+        action.action_type === "switch_track"
+          ? `Confirm profile change: switch your active career track to "${getTrackTitle(action.payload)}"?`
+          : `Confirm profile change: add "${action.payload}" to your skills list?`;
+      box.hidden = false;
+      const confirmBtn = document.getElementById("btn-agent-confirm");
+      if (confirmBtn) confirmBtn.focus();
+    }
+  }
+
+  async function applyAgentAction(action) {
+    if (!action) return;
+    recordAgentAction(action);
     switch (action.action_type) {
       case "switch_track":
         await activateTrack(action.payload, true);
@@ -1990,8 +2119,13 @@
           message: trimmed,
           track_id: state.activeTrackId,
           student_name: state.studentName,
+          weekly_hours: state.weeklyHours,
           current_skills: state.currentSkills,
+          verified_skills: state.verifiedSkills,
+          github_proven_skills: state.githubProvenSkills,
           completed_tasks: state.completedTaskIds.length,
+          completed_task_ids: state.completedTaskIds,
+          evidence_tokens: state.evidenceTokens,
           shipped_projects: state.shippedProjects.map((p) => p.title),
           saved_opportunities: getSavedOpportunityIds(),
         },
@@ -2034,16 +2168,22 @@
     state.activeTrackId = p.activeTrackId;
     state.completedTaskIds = [...p.completedTaskIds];
     state.verifiedSkills = [...p.verifiedSkills];
+    state.githubProvenSkills = [];
+    state.evidenceTokens = [];
     state.shippedProjects = [...p.shippedProjects];
     state.resumeBullets = [...p.resumeBullets];
     state.opportunityStatuses = { ...p.opportunityStatuses };
     state.atsResult = null;
     state.practicedQuestions = [];
+    state.agentActionHistory = [];
+    state.agentMessages = createDefaultState().agentMessages;
 
     document.getElementById("ats-results-card").hidden = true;
     document.getElementById("interview-eval-result").hidden = true;
 
     populateDiscoverFormFromState();
+    renderAgentMessages();
+    renderAgentActionHistory();
     updateAllSyncedViews();
     await runDiscover(false);
     showToast(`Loaded persona: ${p.label}`);
@@ -2057,6 +2197,7 @@
     document.getElementById("interview-eval-result").hidden = true;
     populateDiscoverFormFromState();
     renderAgentMessages();
+    renderAgentActionHistory();
     switchTab("discover", false);
     updateAllSyncedViews();
     await loadTracksCatalog();
@@ -2186,45 +2327,52 @@
         }
       });
     }
+
+    const confirmAgentBtn = document.getElementById("btn-agent-confirm");
+    const cancelAgentBtn = document.getElementById("btn-agent-cancel");
+    const confirmBox = document.getElementById("agent-confirm-box");
+    if (confirmAgentBtn && confirmBox) {
+      confirmAgentBtn.addEventListener("click", () => {
+        const actionToRun = pendingAgentAction;
+        pendingAgentAction = null;
+        confirmBox.hidden = true;
+        if (actionToRun) applyAgentAction(actionToRun);
+      });
+    }
+    if (cancelAgentBtn && confirmBox) {
+      cancelAgentBtn.addEventListener("click", () => {
+        pendingAgentAction = null;
+        confirmBox.hidden = true;
+        showToast("Cancelled Agent profile change.");
+      });
+    }
   }
 
   // ========================================================================
   // Connected 8-Node Ecosystem Graph, Live GitHub Proof & JD X-Ray
   // ========================================================================
   function renderEcosystemGraph() {
-    const container = document.getElementById("ecosystem-graph-nodes");
-    if (!container) return;
-    container.textContent = "";
-
     const nodes = [
-      { id: "discover", label: "1. Discover", done: Boolean(state.discoverResponse) || state.currentSkills.length > 0 },
-      { id: "roadmap", label: "2. Roadmap", done: state.completedTaskIds.length > 0 },
-      { id: "learn", label: "3. Skills", done: state.verifiedSkills.length > 0 },
-      { id: "projects", label: "4. Proof", done: state.shippedProjects.length > 0 },
-      { id: "opportunities", label: "5. Opps", done: getSavedOpportunityIds().length > 0 },
-      { id: "identity", label: "6. Resume", done: Boolean(state.atsResult) || state.resumeBullets.length > 0 },
-      { id: "jobs", label: "7. Jobs", done: state.practicedQuestions.length > 0 },
-      { id: "agent", label: "8. Agent", done: state.agentMessages.length > 1 },
+      { id: "discover", done: Boolean(state.discoverResponse) || state.currentSkills.length > 0 },
+      { id: "roadmap", done: state.completedTaskIds.length > 0 },
+      { id: "learn", done: state.verifiedSkills.length > 0 },
+      { id: "projects", done: state.shippedProjects.length > 0 },
+      { id: "opportunities", done: getSavedOpportunityIds().length > 0 },
+      { id: "identity", done: Boolean(state.atsResult) || state.resumeBullets.length > 0 },
+      { id: "jobs", done: state.practicedQuestions.length > 0 },
+      { id: "agent", done: state.agentMessages.length > 1 },
     ];
 
     let doneCount = 0;
-    nodes.forEach((node, idx) => {
+    nodes.forEach((node) => {
       if (node.done) doneCount += 1;
-      const btn = el("button", "eco-node", node.label);
-      btn.type = "button";
-      if (node.done) btn.classList.add("eco-node--done");
-      if (state.activeTab === node.id) btn.classList.add("eco-node--current");
-      btn.addEventListener("click", () => switchTab(node.id, true));
-      container.appendChild(btn);
-
-      if (idx < nodes.length - 1) {
-        container.appendChild(el("span", "eco-arrow", "→"));
-      }
+      const tabBtn = document.getElementById(`tab-${node.id}`);
+      if (tabBtn) tabBtn.classList.toggle("tab-btn--done", node.done);
     });
 
     const summary = document.getElementById("ecosystem-sync-summary");
     if (summary) {
-      summary.textContent = `${doneCount}/8 blocks active · Track: ${getTrackTitle(state.activeTrackId)}`;
+      summary.textContent = `${doneCount}/8 stages active · ${getTrackTitle(state.activeTrackId)}`;
     }
   }
 
@@ -2264,8 +2412,18 @@
     const syncBtn = el("button", "btn btn--secondary btn--sm", "Sync Detected Skills");
     syncBtn.type = "button";
     syncBtn.addEventListener("click", () => {
-      (res.detected_skills || []).forEach((sk) => addSkillToState(sk));
-      showToast("Synced GitHub stack skills into your profile & resume.");
+      (res.detected_skills || []).forEach((sk) => {
+        addSkillToState(sk);
+        if (!hasSkill(state.githubProvenSkills, sk)) {
+          state.githubProvenSkills = [...state.githubProvenSkills, sk];
+        }
+      });
+      if (res.evidence_token && !state.evidenceTokens.includes(res.evidence_token)) {
+        state.evidenceTokens = [...state.evidenceTokens, res.evidence_token];
+      }
+      updateAllSyncedViews();
+      renderSkillGapMatrix();
+      showToast("Synced GitHub-proven skills into your profile & resume.");
     });
     topRow.appendChild(syncBtn);
     box.appendChild(topRow);
@@ -2372,6 +2530,7 @@
     if (state.discoverResponse) renderDiscoverResults(state.discoverResponse);
     if (state.atsResult) renderAtsResults(state.atsResult);
     renderAgentMessages();
+    renderAgentActionHistory();
     switchTab(state.activeTab || "discover", false);
     updateAllSyncedViews();
 

@@ -22,12 +22,12 @@ Students and early-career builders rarely fail from a lack of effort — they fa
 
 ## 2. Approach and Logic
 
-### Unified Student Career State Graph
-Instead of isolated calculators or one-off chatbots, CareerOS treats a student's journey as a live **Student Career State Graph** synchronized across all 8 blocks:
+### Unified Student Career State Graph & Evidence-Tiered Readiness
+Instead of isolated calculators or one-off chatbots, CareerOS treats a student's journey as a live **Student Career State Graph** synchronized across all 8 blocks with transparent evidence tiers:
 
-- **Profile & Discovery State** (`interests`, `current_skills`, `weekly_hours`, `goal_timeline_weeks`, `recommended_track`) seeds every downstream block.
-- **Execution Progress** (`completed_task_ids`, verified skill badges from quizzes, `shipped_projects`) dynamically adjusts the **Career Readiness Score** and next-best-action guidance.
-- **Identity & Placement Feedback Loop** (ATS keyword gaps, mock interview scores, `saved_opportunities`) feeds back into the **Connected AI Career Agent**, which reasons over the student's actual state rather than giving generic advice.
+- **Evidence Separation**: **Self-Reported Skills** cap at **15/100**, **Quiz-Verified Mastery** contributes up to **25/100**, **Practical Roadmap Milestones** contribute up to **25/100**, and **Shipped Capstones / Verified GitHub Repositories** carry the highest weight (**35/100**). Listing a skill never automatically completes a practical milestone.
+- **Explainable Career Fit**: Block 1 (`Discover`) displays exact score breakdowns (`skill_alignment + interest_alignment + baseline`) and heuristic assumptions alongside each track match.
+- **Identity & Placement Feedback Loop**: ATS critiques prompt for real measured outcomes without inventing metrics, and **Block 8 (`AI Career Agent`)** distinguishes `gemini_live` vs `deterministic_fallback` vs `cached`, requests confirmation before profile mutations (`switch_track`, `add_skill`), and logs an Action History.
 
 ### Hybrid Google Gemini 2.5 Flash & Deterministic Fallback Architecture
 Reliability under hackathon/production load and rate limits is a first-class design requirement:
@@ -160,7 +160,7 @@ gcloud run services update careeros \
 - **Security (OWASP & Input Hardening)**:
   - `SecurityMiddleware` injects `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and a strict `Content-Security-Policy`.
   - Per-IP `SlidingWindowRateLimiter` protects `/api/*` endpoints (returning HTTP `429` with `Retry-After: 60` when exceeded, while leaving `/api/health` exempt for Cloud Run probes).
-  - Pydantic v2 validators strip ASCII control characters via `sanitize_text`, enforce strict field bounds (`weekly_hours` in `2..60`, `goal_timeline_weeks` in `4..52`, `answer_text` min/max lengths), and quiz delivery strips `correct_index` server-side so answers cannot be leaked in network payloads.
+  - Pydantic v2 validators strip ASCII control characters via `sanitize_text`, enforce strict field bounds (`weekly_hours` in `2..60`, `goal_timeline_weeks` in `4..52`, `answer_text` min/max lengths), quiz delivery strips `correct_index` server-side, and `/api/learn/quiz` + `/api/github/analyze` issue HMAC-SHA256 `evidence_token` proofs verified by `/api/agent/chat` so client state cannot forge quiz or GitHub badges (`completed_task_ids` and local session state remain `localStorage`-persisted in this database-free MVP; set `EVIDENCE_SIGNING_SECRET` when scaling across instances).
   - Container runs as unprivileged `appuser` (UID `10001`).
 - **Automated Testing**:
   - `tests/test_career_engine.py` unit-tests discovery matching, 4-phase roadmap generation, quiz grading and `correct_index` stripping, opportunity ranking, ATS scoring/bullet rewrites, mock interview rubric evaluation, and readiness score calculation.

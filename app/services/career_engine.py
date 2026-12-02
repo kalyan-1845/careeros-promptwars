@@ -4,6 +4,8 @@ import math
 import re
 from typing import Any
 
+from app.core.security import sign_evidence_token
+
 from app.models.schemas import (
     AtsBulletRewrite,
     AtsScoreRequest,
@@ -101,8 +103,9 @@ def _score_track_fit(track_id: CareerTrackId, profile: StudentProfileInput) -> T
     score = max(18, min(99, baseline_pts + skill_pts + interest_pts))
 
     why = (
-        f"Matches {len(matched_skills)}/{len(core_skills)} core skills"
-        + (f" and aligns with your focus on {', '.join(kw_hits[:3])}." if kw_hits else ".")
+        f"Skill alignment (+{skill_pts}/45 from {len(matched_skills)}/{len(core_skills)} core skills), "
+        f"interest alignment (+{interest_pts}/45), baseline (+{baseline_pts})"
+        + (f" — matched signals: {', '.join(kw_hits[:3])}." if kw_hits else ".")
     )
     return TrackRecommendation(
         track_id=track_id,
@@ -114,6 +117,15 @@ def _score_track_fit(track_id: CareerTrackId, profile: StudentProfileInput) -> T
         avg_india_fresher_lpa=meta["avg_india_fresher_lpa"],
         demand_signal=meta["demand_signal"],
         why_it_fits=why,
+        score_breakdown={
+            "skill_alignment": skill_pts,
+            "interest_alignment": interest_pts,
+            "baseline": baseline_pts,
+        },
+        assumptions_note=(
+            "Heuristic estimate from your stated interests and self-reported skills; "
+            "practical milestones and projects are required to prove readiness."
+        ),
     )
 
 
@@ -138,18 +150,16 @@ def compute_discover(profile: StudentProfileInput) -> DiscoverResponse:
 
 
 def build_roadmap(req: RoadmapRequest) -> RoadmapResponse:
-    """Build a 4-phase actionable roadmap with progress metrics and next best action."""
+    """Build a 4-phase actionable roadmap; skills never auto-complete practical milestones."""
     track_id = _validate_track(req.track_id)
     meta = TRACK_CATALOG[track_id]
     raw_tasks = ROADMAP_TASKS[track_id]
     done_ids = set(req.completed_task_ids)
-    norm_skills = {_norm(s) for s in req.current_skills}
 
     tasks: list[RoadmapTask] = []
     remaining_hours = 0
     for item in raw_tasks:
-        skill_done = any(_norm(item["linked_skill"]) in s or s in _norm(item["linked_skill"]) for s in norm_skills if s)
-        is_done = item["task_id"] in done_ids or skill_done
+        is_done = item["task_id"] in done_ids
         if not is_done:
             remaining_hours += int(item["estimated_hours"])
         tasks.append(RoadmapTask(**item, completed=is_done))
@@ -218,6 +228,7 @@ def grade_skill_quiz(sub: SkillQuizSubmission) -> SkillQuizResult:
         if unlocked
         else f"Scored {correct}/{total} in {module['skill']}. Review the free resources and retry for 67%+."
     )
+    token = sign_evidence_token("quiz", [module["skill"]], valid_id) if unlocked else ""
     return SkillQuizResult(
         skill_name=module["skill"],
         score_percent=score_pct,
@@ -226,6 +237,7 @@ def grade_skill_quiz(sub: SkillQuizSubmission) -> SkillQuizResult:
         badge_unlocked=unlocked,
         feedback=feedback,
         next_recommended_topic=next_mod if unlocked else module["skill"],
+        evidence_token=token,
     )
 
 
@@ -299,11 +311,14 @@ def evaluate_ats_identity(req: AtsScoreRequest) -> AtsScoreResponse:
 
     top_skills = ", ".join((req.skills or core_skills)[:3])
     headline = f"{req.student_name} | Aspiring {meta['title']} | {top_skills} | Building Production Systems"
-    lead_project = req.shipped_projects[0] if req.shipped_projects else CAPSTONE_PROJECTS[valid_id][0]["title"]
+    if req.shipped_projects:
+        project_phrase = f"recently built {req.shipped_projects[0]} and focus on tested, reliable delivery"
+    else:
+        project_phrase = f"am actively developing my portfolio for {meta['title']} roles"
     pitch = (
         f"Hi, I'm {req.student_name}, focusing on {meta['title']}. "
-        f"I build with {top_skills} and recently worked on {lead_project} with measurable reliability and performance benchmarks. "
-        f"I'm excited to bring execution speed and ownership to an engineering internship team."
+        f"I work with {top_skills} and {project_phrase}. "
+        f"I'm excited to bring execution ownership to an engineering internship team."
     )
     return AtsScoreResponse(
         ats_score=ats_score,
@@ -379,20 +394,68 @@ def evaluate_interview_answer(req: InterviewEvalRequest) -> InterviewEvalRespons
     )
 
 
+def _round_half_up(numerator: int, denominator: int, weight: int) -> int:
+    """Standard half-up rounding guaranteeing 100% Python/JavaScript scoring parity."""
+    if denominator <= 0 or numerator <= 0:
+        return 0
+    return min(weight, math.floor((numerator / denominator) * weight + 0.5))
+
+
+def calculate_readiness_breakdown(
+    track_id: CareerTrackId,
+    skills: list[str],
+    completed_tasks: int,
+    shipped_projects: list[str],
+    verified_skills: list[str] | None = None,
+    github_proven_skills: list[str] | None = None,
+) -> tuple[int, dict[str, int], list[str]]:
+    """Compute evidence-tiered Readiness Score, component points, and explicit assumptions."""
+    try:
+        valid_id = _validate_track(track_id)
+    except ValueError:
+        return 0, {}, ["Unknown track selected; readiness defaults to 0."]
+    core_skills: list[str] = TRACK_CATALOG[valid_id]["core_skills"]
+    denom = max(1, len(core_skills))
+    matched_self, _ = _token_overlap(skills, core_skills)
+    matched_quiz, _ = _token_overlap(verified_skills or [], core_skills)
+    matched_git, _ = _token_overlap(github_proven_skills or [], core_skills)
+
+    self_pts = _round_half_up(len(matched_self), denom, 15)
+    quiz_pts = _round_half_up(len(matched_quiz), denom, 25)
+    task_pts = _round_half_up(min(8, max(0, completed_tasks)), 8, 25)
+    unique_projects = {p.strip().lower() for p in shipped_projects if p and p.strip()}
+    proof_pts = min(35, len(unique_projects) * 12 + min(11, len(matched_git) * 4))
+
+    total = max(0, min(100, self_pts + quiz_pts + task_pts + proof_pts))
+    breakdown = {
+        "self_reported_skills": self_pts,
+        "quiz_verified_skills": quiz_pts,
+        "roadmap_execution": task_pts,
+        "project_github_proof": proof_pts,
+    }
+    assumptions = [
+        "Self-reported skills contribute at most 15/100; listing a skill never proves project completion.",
+        "Quiz checks verify concept mastery (up to 25/100); practical milestones add up to 25/100.",
+        "Shipped capstones and verified GitHub repos carry the highest weight (up to 35/100).",
+    ]
+    return total, breakdown, assumptions
+
+
 def calculate_readiness_score(
     track_id: CareerTrackId,
     skills: list[str],
     completed_tasks: int,
     shipped_projects: list[str],
+    verified_skills: list[str] | None = None,
+    github_proven_skills: list[str] | None = None,
 ) -> int:
-    """Calculate overall 0-100 CareerOS Readiness Score from skills, roadmap, and projects."""
-    try:
-        valid_id = _validate_track(track_id)
-    except ValueError:
-        return 0
-    core_skills: list[str] = TRACK_CATALOG[valid_id]["core_skills"]
-    matched, _ = _token_overlap(skills, core_skills)
-    skill_pts = round((len(matched) / max(1, len(core_skills))) * 45)
-    task_pts = min(30, round((max(0, completed_tasks) / 8) * 30))
-    project_pts = min(25, len([p for p in shipped_projects if p.strip()]) * 9)
-    return max(0, min(100, skill_pts + task_pts + project_pts))
+    """Calculate overall 0-100 evidence-tiered CareerOS Readiness Score."""
+    total, _, _ = calculate_readiness_breakdown(
+        track_id=track_id,
+        skills=skills,
+        completed_tasks=completed_tasks,
+        shipped_projects=shipped_projects,
+        verified_skills=verified_skills,
+        github_proven_skills=github_proven_skills,
+    )
+    return total

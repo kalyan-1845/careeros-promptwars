@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from app.core.security import sign_evidence_token
 from app.models.schemas import (
     CareerTrackId,
     GitHubAnalyzeRequest,
@@ -96,7 +97,7 @@ class GitHubAnalyzerService:
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 resp = await client.get(url, headers=headers)
-            if resp.status_code == 200:
+            if resp.status_code == 200 and len(resp.content) <= 512_000:
                 data = resp.json()
                 return data if isinstance(data, list) else None
             if resp.status_code == 404:
@@ -160,6 +161,7 @@ class GitHubAnalyzerService:
                 f"Verified {len(raw_repos)} public repos ({total_stars} stars) for @{req.username}. "
                 f"Import your top 2 repos into your {track_title} ATS resume."
             ),
+            evidence_token=sign_evidence_token("github", detected_skills[:12]),
         )
 
     @staticmethod
@@ -187,8 +189,8 @@ class GitHubAnalyzerService:
         return GitHubAnalyzeResponse(
             username=req.username,
             mode="github_live",
-            proof_of_work_score=10,
-            detected_skills=["Git"],
+            proof_of_work_score=0,
+            detected_skills=[],
             total_stars=0,
             public_repo_count=0,
             repos=[],
@@ -200,27 +202,19 @@ class GitHubAnalyzerService:
 
     @staticmethod
     def _build_fallback(req: GitHubAnalyzeRequest) -> GitHubAnalyzeResponse:
-        """Provide deterministic fallback when GitHub API is offline or rate-limited."""
-        track_meta = TRACK_CATALOG[req.track_id]
-        core = track_meta["core_skills"][:3]
+        """Return honest empty verification when GitHub API is offline or rate-limited."""
         return GitHubAnalyzeResponse(
             username=req.username,
             mode="offline_fallback",
-            proof_of_work_score=35,
-            detected_skills=["Git", *core],
+            proof_of_work_score=0,
+            detected_skills=[],
             total_stars=0,
-            public_repo_count=1,
-            repos=[
-                GitHubRepoSummary(
-                    name=f"{req.username}-starter-portfolio",
-                    description="GitHub REST API temporarily rate-limited; starter Proof-of-Work template.",
-                    language=core[0] if core else "Python",
-                    stars=0,
-                    url=f"https://github.com/{req.username}",
-                    resume_bullet=f"Engineered {track_meta['title']} starter service using {', '.join(core)} with automated tests.",
-                )
-            ],
-            recommendation="GitHub API rate limit reached or offline; retry in a minute or import starter template.",
+            public_repo_count=0,
+            repos=[],
+            recommendation=(
+                "GitHub REST API is currently unreachable or rate-limited — "
+                "zero repositories were inferred or fabricated. Retry shortly."
+            ),
         )
 
 

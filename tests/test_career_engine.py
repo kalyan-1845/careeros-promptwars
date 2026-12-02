@@ -12,6 +12,7 @@ from app.models.schemas import (
 from app.services.career_data import LEARNING_MODULES
 from app.services.career_engine import (
     build_roadmap,
+    calculate_readiness_breakdown,
     calculate_readiness_score,
     compute_discover,
     evaluate_ats_identity,
@@ -43,10 +44,12 @@ def test_compute_discover_ranks_matching_track_first() -> None:
     assert top.track_id == "ai_ml_engineer"
     assert "Python" in top.matched_skills
     assert "Aarav" in result.clarity_summary
+    assert set(top.score_breakdown.keys()) == {"skill_alignment", "interest_alignment", "baseline"}
+    assert "Heuristic estimate" in top.assumptions_note
 
 
-def test_build_roadmap_marks_completed_tasks_and_skills() -> None:
-    """Roadmap builder marks tasks done via both task_id and matching current_skills."""
+def test_build_roadmap_does_not_auto_complete_tasks_from_self_reported_skills() -> None:
+    """Possessing a skill never automatically proves completion of a practical roadmap task."""
     req = RoadmapRequest(
         track_id="ai_ml_engineer",
         current_skills=["Python"],
@@ -58,11 +61,11 @@ def test_build_roadmap_marks_completed_tasks_and_skills() -> None:
     assert roadmap.track_id == "ai_ml_engineer"
     assert len(roadmap.tasks) == 8
     completed_ids = {task.task_id for task in roadmap.tasks if task.completed}
-    assert "aiml-p1-1" in completed_ids  # linked_skill == Python
-    assert "aiml-p1-2" in completed_ids  # explicitly completed
-    assert roadmap.completion_percent == 25
+    assert "aiml-p1-1" not in completed_ids  # possessing Python does not complete practical task
+    assert completed_ids == {"aiml-p1-2"}
+    assert roadmap.completion_percent == 12
     assert roadmap.total_weeks >= 4
-    assert "Phase 2" in roadmap.next_best_action
+    assert "Phase 1" in roadmap.next_best_action
 
 
 def test_get_learning_modules_strips_correct_index() -> None:
@@ -186,16 +189,49 @@ def test_evaluate_interview_answer_scores_keywords_and_tradeoffs() -> None:
 
 
 def test_calculate_readiness_score_progression_and_bounds() -> None:
-    """Readiness score scales monotonically with skills, tasks, and shipped projects in [0, 100]."""
+    """Evidence-tiered readiness separates self-reported, quiz-verified, and project/GitHub proof."""
+    all_core = ["Python", "PyTorch", "RAG & Vector DBs", "FastAPI", "LLM Evaluation", "Docker"]
     empty_score = calculate_readiness_score("ai_ml_engineer", [], 0, [])
-    mid_score = calculate_readiness_score("ai_ml_engineer", ["Python", "PyTorch"], 4, ["RAG Bot"])
-    full_score = calculate_readiness_score(
+    self_only_score = calculate_readiness_score("ai_ml_engineer", all_core, 0, [])
+    mid_score = calculate_readiness_score(
         "ai_ml_engineer",
-        ["Python", "PyTorch", "RAG & Vector DBs", "FastAPI", "LLM Evaluation", "Docker"],
-        10,
-        ["Project A", "Project B", "Project C"],
+        ["Python", "PyTorch"],
+        4,
+        ["RAG Bot"],
+        verified_skills=["PyTorch"],
+    )
+    full_score, breakdown, assumptions = calculate_readiness_breakdown(
+        "ai_ml_engineer",
+        all_core,
+        8,
+        ["Project A", "Project B"],
+        verified_skills=all_core,
+        github_proven_skills=["Python", "PyTorch", "Docker"],
     )
 
     assert empty_score == 0
-    assert 0 < mid_score < full_score <= 100
+    assert self_only_score == 15  # Self-reported skills strictly capped at 15/100
+    assert 15 < mid_score < full_score <= 100
     assert full_score == 100
+    assert breakdown == {
+        "self_reported_skills": 15,
+        "quiz_verified_skills": 25,
+        "roadmap_execution": 25,
+        "project_github_proof": 35,
+    }
+    assert len(assumptions) >= 3
+
+    # Verify half-up parity (4/8 * 25 = 12.5 -> 13) and no double-counting duplicates
+    dup_score, dup_bd, _ = calculate_readiness_breakdown(
+        "ai_ml_engineer",
+        ["Python", "python", "PYTHON"],
+        4,
+        ["CareerOS", "careeros", "  "],
+        verified_skills=["Python", "python"],
+        github_proven_skills=["Python", "python"],
+    )
+    assert dup_bd["roadmap_execution"] == 13
+    assert dup_bd["self_reported_skills"] == 3
+    assert dup_bd["quiz_verified_skills"] == 4
+    assert dup_bd["project_github_proof"] == 16  # 1 unique project (12) + 1 unique skill (4)
+    assert dup_score == 36

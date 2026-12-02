@@ -10,11 +10,12 @@ from typing import Any
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.core.security import verify_evidence_tokens
 from app.models.schemas import AgentAction, AgentChatRequest, AgentChatResponse, CareerTrackId
-from app.services.career_data import CAPSTONE_PROJECTS, OUTREACH_TEMPLATES, TRACK_CATALOG, TRACK_IDS
+from app.services.career_data import CAPSTONE_PROJECTS, OUTREACH_TEMPLATES, ROADMAP_TASKS, TRACK_CATALOG, TRACK_IDS
 from app.services.career_engine import (
     build_roadmap,
-    calculate_readiness_score,
+    calculate_readiness_breakdown,
     rank_opportunities,
 )
 from app.models.schemas import RoadmapRequest
@@ -48,7 +49,9 @@ class CareerAgentService:
             "m": req.message.strip().lower(),
             "t": req.track_id,
             "s": sorted(s.strip().lower() for s in req.current_skills),
+            "et": sorted(req.evidence_tokens),
             "c": req.completed_tasks,
+            "cids": sorted(req.completed_task_ids),
             "p": sorted(p.strip().lower() for p in req.shipped_projects),
             "o": sorted(o.strip().lower() for o in req.saved_opportunities),
         }
@@ -77,20 +80,44 @@ class CareerAgentService:
     async def chat(self, req: AgentChatRequest, settings: Settings | None = None) -> AgentChatResponse:
         """Answer a student's career question using cache, Gemini REST API, or fallback."""
         cfg = settings or get_settings()
-        readiness = calculate_readiness_score(
-            req.track_id, req.current_skills, req.completed_tasks, req.shipped_projects
+        signed_quiz, signed_git = verify_evidence_tokens(req.evidence_tokens, req.track_id)
+        effective_req = req.model_copy(
+            update={"verified_skills": signed_quiz, "github_proven_skills": signed_git}
         )
-        cache_key = self._build_cache_key(req)
+        readiness, breakdown, assumptions = calculate_readiness_breakdown(
+            track_id=req.track_id,
+            skills=req.current_skills,
+            completed_tasks=max(req.completed_tasks, len(req.completed_task_ids)),
+            shipped_projects=req.shipped_projects,
+            verified_skills=signed_quiz,
+            github_proven_skills=signed_git,
+        )
+        if not signed_quiz and req.verified_skills:
+            assumptions = [
+                *assumptions,
+                "Client-claimed verified skills without server HMAC quiz tokens were excluded from Quiz-Verified scoring.",
+            ]
+        cache_key = self._build_cache_key(effective_req)
         cached = self._get_cached(cache_key)
         if cached is not None:
-            return cached.model_copy(update={"readiness_score": readiness})
+            return cached.model_copy(
+                update={
+                    "readiness_score": readiness,
+                    "evidence_breakdown": breakdown,
+                    "assumptions": assumptions,
+                }
+            )
 
         response: AgentChatResponse | None = None
         if cfg.gemini_api_key:
-            response = await self._call_gemini_with_retry(req, readiness, cfg)
+            response = await self._call_gemini_with_retry(effective_req, readiness, cfg)
 
         if response is None:
-            response = self._build_deterministic_reply(req, readiness)
+            response = self._build_deterministic_reply(effective_req, readiness, breakdown, assumptions)
+        else:
+            response = response.model_copy(
+                update={"evidence_breakdown": breakdown, "assumptions": assumptions}
+            )
 
         self._set_cached(cache_key, response)
         return response
@@ -123,8 +150,9 @@ class CareerAgentService:
         track_meta = TRACK_CATALOG[req.track_id]
         prompt = (
             "You are CareerOS Strategist for an engineering student. Be concise, concrete, and actionable.\n"
-            f"Student: {req.student_name} | Track: {track_meta['title']} ({req.track_id})\n"
-            f"Readiness: {readiness}/100 | Skills: {req.current_skills}\n"
+            f"Student: {req.student_name} | Track: {track_meta['title']} ({req.track_id}) | Weekly Hours: {req.weekly_hours}\n"
+            f"Readiness: {readiness}/100 | Self-Reported Skills: {req.current_skills} | "
+            f"Quiz-Verified Skills: {req.verified_skills} | GitHub-Proven Skills: {req.github_proven_skills}\n"
             f"Completed Roadmap Tasks: {req.completed_tasks}/8 | Shipped Projects: {req.shipped_projects}\n"
             f"Saved Opportunities: {req.saved_opportunities}\n"
             f"Core Track Skills: {track_meta['core_skills']}\n"
@@ -204,7 +232,13 @@ class CareerAgentService:
         )
         return actions[:3]
 
-    def _build_deterministic_reply(self, req: AgentChatRequest, readiness: int) -> AgentChatResponse:
+    def _build_deterministic_reply(
+        self,
+        req: AgentChatRequest,
+        readiness: int,
+        breakdown: dict[str, int] | None = None,
+        assumptions: list[str] | None = None,
+    ) -> AgentChatResponse:
         """Run CareerOS deterministic strategist when Gemini is unconfigured or unavailable."""
         msg_l = req.message.lower()
         meta = TRACK_CATALOG[req.track_id]
@@ -230,6 +264,8 @@ class CareerAgentService:
             reply=reply,
             mode="deterministic_fallback",
             readiness_score=readiness,
+            evidence_breakdown=breakdown or {},
+            assumptions=assumptions or [],
             suggested_actions=(actions or self._default_actions(req))[:3],
         )
 
@@ -289,12 +325,22 @@ class CareerAgentService:
                 AgentAction(action_type="recommend_project", label=f"Pick {next_proj[:28]}", payload=next_proj),
                 AgentAction(action_type="navigate_tab", label="Open Projects Lab", payload="projects"),
             ]
-        roadmap = build_roadmap(RoadmapRequest(track_id=req.track_id, current_skills=req.current_skills))
+        done_ids = list(req.completed_task_ids)
+        if not done_ids and req.completed_tasks > 0:
+            done_ids = [t["task_id"] for t in ROADMAP_TASKS[req.track_id][: req.completed_tasks]]
+        roadmap = build_roadmap(
+            RoadmapRequest(
+                track_id=req.track_id,
+                current_skills=req.current_skills,
+                completed_task_ids=done_ids,
+            )
+        )
         focus_skill = missing[0] if missing else meta["core_skills"][0]
         reply = (
-            f"{req.student_name}, your {meta['title']} readiness is {readiness}/100 "
-            f"({len(req.current_skills)} skills, {req.completed_tasks} tasks done, "
-            f"{len(req.saved_opportunities)} saved opportunities). Next step: {roadmap.next_best_action}"
+            f"{req.student_name}, your {meta['title']} evidence readiness is {readiness}/100 "
+            f"({len(req.current_skills)} self-reported, {len(req.verified_skills)} quiz-verified, "
+            f"{len(req.github_proven_skills)} GitHub-proven skills, {req.completed_tasks} tasks done, "
+            f"{len(req.shipped_projects)} project(s) shipped). Next priority: {roadmap.next_best_action}"
         )
         actions = [AgentAction(action_type="recommend_project", label="Target Next Capstone", payload=next_proj)]
         if missing:

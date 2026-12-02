@@ -110,6 +110,7 @@
         <button type="button" class="btn-persona" data-persona="fullstack_final">
           Full-Stack Final Year
         </button>
+        <span id="ecosystem-sync-summary" class="badge badge--cyan persona-sync-pill">0/8 stages active</span>
       </div>
     </div>
 
@@ -152,15 +153,6 @@
       <span id="global-error-text"></span>
       <button type="button" id="btn-dismiss-error" class="btn btn--ghost btn--sm">Dismiss</button>
     </div>
-
-    <!-- Connected 8-Node CareerOS Ecosystem Map -->
-    <section class="ecosystem-strip glass-card" aria-label="Connected CareerOS 8-block student state graph">
-      <div class="ecosystem-head">
-        <span class="badge badge--cyan">Connected CareerOS State Graph</span>
-        <span id="ecosystem-sync-summary" class="ecosystem-summary">All 8 blocks share live student state</span>
-      </div>
-      <div id="ecosystem-graph-nodes" class="ecosystem-nodes"></div>
-    </section>
 
     <!-- ============================================================
          BLOCK 1: DISCOVER
@@ -370,7 +362,7 @@
         <form id="github-analyze-form" class="inline-add-form">
           <div class="form-group flex-grow">
             <label for="github-username-input">GitHub Username</label>
-            <input id="github-username-input" type="text" maxlength="39" pattern="[A-Za-z0-9-]+" required placeholder="e.g., kalyan-1845" />
+            <input id="github-username-input" type="text" maxlength="39" pattern="[A-Za-z0-9\-]+" required placeholder="e.g., kalyan-1845" />
           </div>
           <button type="submit" id="btn-analyze-github" class="btn btn--primary">Verify GitHub Proof</button>
         </form>
@@ -535,8 +527,12 @@
 
       <!-- Readiness Breakdown -->
       <article class="glass-card readiness-breakdown-card">
-        <h3 class="card-title">Hiring Readiness Breakdown</h3>
+        <h3 class="card-title">Evidence-Based Readiness Breakdown</h3>
         <div id="jobs-readiness-breakdown" class="breakdown-grid"></div>
+        <div class="assumptions-box">
+          <span class="badge badge--indigo">Scoring Assumptions</span>
+          <ul id="jobs-readiness-assumptions" class="assumptions-list"></ul>
+        </div>
       </article>
 
       <!-- Job Description X-Ray & 7-Day Sprint -->
@@ -669,6 +665,14 @@
 
         <div id="agent-messages-log" class="agent-log" role="log" aria-live="polite" aria-label="AI Career Agent conversation"></div>
 
+        <div id="agent-confirm-box" class="agent-confirm-box" role="region" aria-live="assertive" aria-label="Confirm profile update" hidden>
+          <p id="agent-confirm-text" class="agent-confirm-text"></p>
+          <div class="form-actions">
+            <button type="button" id="btn-agent-confirm" class="btn btn--emerald btn--sm">Confirm Change</button>
+            <button type="button" id="btn-agent-cancel" class="btn btn--ghost btn--sm">Cancel</button>
+          </div>
+        </div>
+
         <div id="agent-loading" class="loading-box" hidden aria-live="polite">
           <span class="spinner" aria-hidden="true"></span>
           <span>CareerOS Agent is reasoning over your journey state...</span>
@@ -681,6 +685,14 @@
           </div>
           <button type="submit" id="btn-agent-send" class="btn btn--primary">Send</button>
         </form>
+      </article>
+
+      <article class="glass-card agent-history-card">
+        <div class="card-head-between">
+          <h3 class="card-title">Agent Action History</h3>
+          <span class="telemetry-label">Confirmed cross-module updates</span>
+        </div>
+        <ul id="agent-action-history" class="assumptions-list" aria-live="polite"></ul>
       </article>
     </section>
   </main>

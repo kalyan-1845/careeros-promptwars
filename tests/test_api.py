@@ -56,7 +56,8 @@ def test_discover_and_roadmap_endpoints(client: TestClient) -> None:
     roadmap_data = roadmap_resp.json()
     assert roadmap_data["track_id"] == "fullstack_cloud"
     assert len(roadmap_data["tasks"]) == 8
-    assert roadmap_data["completion_percent"] == 25
+    # Self-reported skills do not auto-complete practical roadmap tasks
+    assert roadmap_data["completion_percent"] == 0
 
 
 def test_learn_modules_and_quiz_endpoints(client: TestClient) -> None:
@@ -268,6 +269,20 @@ def test_github_analyze_live_cache_fallback_and_validation(
     )
     assert invalid.status_code == 422
 
+    async def fake_fail(username: str):
+        return None
+
+    monkeypatch.setattr(GitHubAnalyzerService, "_fetch_repos", staticmethod(fake_fail))
+    offline = client.post(
+        "/api/github/analyze",
+        json={"username": "unreachable-user", "track_id": "ai_ml_engineer"},
+    )
+    assert offline.status_code == 200
+    off_data = offline.json()
+    assert off_data["mode"] == "offline_fallback"
+    assert off_data["proof_of_work_score"] == 0
+    assert off_data["repos"] == []
+
 
 def test_jd_match_xray_and_seven_day_sprint(client: TestClient) -> None:
     """Verify Job Description X-Ray extracts matched/missing skills and creates a 7-day sprint."""
@@ -299,6 +314,7 @@ def test_frontend_serving_and_dockerfile_packaging(client: TestClient) -> None:
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert "CareerOS" in root_resp.text
+    assert 'pattern="[A-Za-z0-9\\-]+"' in root_resp.text
 
     dockerfile_text = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY app ./app" in dockerfile_text
@@ -321,4 +337,86 @@ def test_ats_bullet_rewrite_does_not_fabricate_metrics(client: TestClient) -> No
     improved = resp.json()["bullet_reviews"][0]["improved"]
     assert "add your measured result" in improved
     assert "32%" not in improved
+
+
+def test_agent_exposes_evidence_breakdown_and_rejects_unsigned_claims(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject unsigned client verified_skills and accept real server-signed HMAC tokens."""
+    # Forged client-only verified_skills without evidence_tokens must earn 0 quiz_verified points
+    forged_resp = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "What should I focus on next?",
+            "track_id": "ai_ml_engineer",
+            "student_name": "Kalyan",
+            "weekly_hours": 10,
+            "current_skills": ["Python", "PyTorch"],
+            "verified_skills": ["PyTorch"],
+            "github_proven_skills": ["Python"],
+            "completed_tasks": 1,
+            "completed_task_ids": ["aiml-p1-1"],
+            "evidence_tokens": ["forged.invalid_signature"],
+            "shipped_projects": ["CareerOS"],
+            "saved_opportunities": [],
+        },
+    )
+    assert forged_resp.status_code == 200
+    forged_data = forged_resp.json()
+    assert forged_data["evidence_breakdown"]["quiz_verified_skills"] == 0
+    assert "Neural Net Fundamentals" in forged_data["reply"]
+    assert "Master Pythonic Data Structures" not in forged_data["reply"]
+
+    # Pass a real server-graded quiz to obtain a valid HMAC evidence_token
+    correct_answers = [q["correct_index"] for q in LEARNING_MODULES["ai_ml_engineer"][0]["questions"]]
+    quiz_resp = client.post(
+        "/api/learn/quiz",
+        json={"track_id": "ai_ml_engineer", "skill_name": "PyTorch", "answers": correct_answers},
+    )
+    assert quiz_resp.status_code == 200
+    quiz_token = quiz_resp.json()["evidence_token"]
+    assert "." in quiz_token
+
+    from app.services.github_analyzer import GitHubAnalyzerService
+
+    async def fake_fetch(username: str) -> list[dict]:
+        return [
+            {
+                "name": "ml-service",
+                "description": "Python RAG FastAPI repo",
+                "language": "Python",
+                "stargazers_count": 3,
+                "fork": False,
+                "topics": ["fastapi"],
+                "html_url": f"https://github.com/{username}/ml-service",
+                "pushed_at": "2026-12-02T12:00:00Z",
+            }
+        ]
+
+    monkeypatch.setattr(GitHubAnalyzerService, "_fetch_repos", staticmethod(fake_fetch))
+    gh_resp = client.post("/api/github/analyze", json={"username": "kalyan-1845", "track_id": "ai_ml_engineer"})
+    assert gh_resp.status_code == 200
+    gh_token = gh_resp.json()["evidence_token"]
+    assert "." in gh_token
+
+    verified_resp = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "Audit my verified readiness",
+            "track_id": "ai_ml_engineer",
+            "student_name": "Kalyan",
+            "weekly_hours": 10,
+            "current_skills": ["Python", "PyTorch"],
+            "evidence_tokens": [quiz_token, gh_token],
+            "completed_tasks": 1,
+            "completed_task_ids": ["aiml-p1-1"],
+            "shipped_projects": ["CareerOS"],
+            "saved_opportunities": [],
+        },
+    )
+    assert verified_resp.status_code == 200
+    v_data = verified_resp.json()
+    assert v_data["evidence_breakdown"]["quiz_verified_skills"] > 0
+    assert v_data["evidence_breakdown"]["project_github_proof"] > 12
+    assert v_data["readiness_score"] == sum(v_data["evidence_breakdown"].values())
 

@@ -52,6 +52,8 @@ class TrackRecommendation(BaseModel):
     avg_india_fresher_lpa: str
     demand_signal: str
     why_it_fits: str
+    score_breakdown: dict[str, int] = Field(default_factory=dict)
+    assumptions_note: str = ""
 
 
 class DiscoverResponse(BaseModel):
@@ -118,6 +120,7 @@ class SkillQuizResult(BaseModel):
     badge_unlocked: bool
     feedback: str
     next_recommended_topic: str
+    evidence_token: str = ""
 
 
 class AtsScoreRequest(BaseModel):
@@ -193,8 +196,13 @@ class AgentChatRequest(BaseModel):
     message: str = Field(..., min_length=2, max_length=1000)
     track_id: CareerTrackId = "ai_ml_engineer"
     student_name: str = Field(default="Student Builder", max_length=80)
+    weekly_hours: int = Field(default=12, ge=2, le=60)
     current_skills: list[str] = Field(default_factory=list, max_length=25)
+    verified_skills: list[str] = Field(default_factory=list, max_length=25)
+    github_proven_skills: list[str] = Field(default_factory=list, max_length=25)
     completed_tasks: int = Field(default=0, ge=0, le=50)
+    completed_task_ids: list[str] = Field(default_factory=list, max_length=40)
+    evidence_tokens: list[str] = Field(default_factory=list, max_length=30)
     shipped_projects: list[str] = Field(default_factory=list, max_length=20)
     saved_opportunities: list[str] = Field(default_factory=list, max_length=20)
 
@@ -220,11 +228,13 @@ class AgentAction(BaseModel):
 
 
 class AgentChatResponse(BaseModel):
-    """Agent reply with provenance mode and optional state-changing actions."""
+    """Agent reply with provenance mode, evidence breakdown, and suggested actions."""
 
     reply: str
     mode: Literal["gemini_live", "deterministic_fallback", "cached"]
     readiness_score: int
+    evidence_breakdown: dict[str, int] = Field(default_factory=dict)
+    assumptions: list[str] = Field(default_factory=list)
     suggested_actions: list[AgentAction]
 
 
@@ -257,6 +267,7 @@ class GitHubAnalyzeResponse(BaseModel):
     public_repo_count: int
     repos: list[GitHubRepoSummary]
     recommendation: str
+    evidence_token: str = ""
 
 
 class JdMatchRequest(BaseModel):
