@@ -633,8 +633,35 @@ a:hover {
 
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 1.1rem;
+  align-items: stretch;
+}
+
+.secondary-tracks-section {
+  margin-top: 1.4rem;
+}
+
+.secondary-tracks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+  align-items: stretch;
+}
+
+.track-rec-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.track-rec-card .form-actions {
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+.track-rec-head .badge {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .stack-col {
@@ -648,6 +675,11 @@ a:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.card-head-between > .badge {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Forms & Inputs */
@@ -1631,7 +1663,8 @@ textarea:focus {
 @media (max-width: 920px) {
   .grid-two-col,
   .grid-discover,
-  .grid-learn {
+  .grid-learn,
+  .secondary-tracks-grid {
     grid-template-columns: 1fr;
   }
 }

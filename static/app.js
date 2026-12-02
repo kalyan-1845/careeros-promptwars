@@ -716,8 +716,12 @@
 
   function renderCatalogPreviewCards(tracks) {
     const container = document.getElementById("discover-tracks-list");
+    const secWrap = document.getElementById("discover-secondary-section");
+    const secGrid = document.getElementById("discover-secondary-grid");
     container.replaceChildren();
-    tracks.forEach((t) => {
+    if (secGrid) secGrid.replaceChildren();
+
+    tracks.forEach((t, idx) => {
       const isCurrent = t.track_id === state.activeTrackId;
       const card = el(
         "article",
@@ -762,84 +766,100 @@
       actions.appendChild(btn);
       card.appendChild(actions);
 
-      container.appendChild(card);
+      if (idx === 0 || !secGrid) {
+        container.appendChild(card);
+      } else {
+        secGrid.appendChild(card);
+      }
     });
+
+    if (secWrap) secWrap.hidden = tracks.length <= 1;
+  }
+
+  function buildDiscoverRecCard(rec) {
+    const isCurrent = rec.track_id === state.activeTrackId;
+    const card = el(
+      "article",
+      `glass-card track-rec-card${isCurrent ? " is-active-track" : ""}`
+    );
+
+    const head = el("div", "track-rec-head");
+    const left = el("div");
+    left.appendChild(el("h3", "card-title", rec.title));
+    left.appendChild(el("p", "card-sub", rec.tagline));
+    head.appendChild(left);
+    head.appendChild(el("span", "badge badge--cyan", `${rec.match_score}% Match`));
+    card.appendChild(head);
+
+    const meta = el("div", "track-meta-row");
+    meta.appendChild(el("span", "badge badge--indigo", `Fresher: ${rec.avg_india_fresher_lpa}`));
+    meta.appendChild(el("span", "badge badge--emerald", rec.demand_signal));
+    card.appendChild(meta);
+
+    if (rec.score_breakdown && Object.keys(rec.score_breakdown).length > 0) {
+      const bdRow = el("div", "fit-breakdown-row");
+      bdRow.appendChild(el("span", "badge badge--cyan", `Skills: +${rec.score_breakdown.skill_alignment ?? 0}/45`));
+      bdRow.appendChild(el("span", "badge badge--indigo", `Interests: +${rec.score_breakdown.interest_alignment ?? 0}/45`));
+      bdRow.appendChild(el("span", "badge badge--emerald", `Baseline: +${rec.score_breakdown.baseline ?? 0}`));
+      card.appendChild(bdRow);
+    }
+
+    const skillsWrap = el("div", "pill-cloud");
+    (rec.matched_skills || []).forEach((s) =>
+      skillsWrap.appendChild(el("span", "badge badge--emerald", `Matched: ${s}`))
+    );
+    (rec.missing_core_skills || []).forEach((s) =>
+      skillsWrap.appendChild(el("span", "badge badge--amber", `Gap: ${s}`))
+    );
+    card.appendChild(skillsWrap);
+
+    const actions = el("div", "form-actions");
+    const btn = el(
+      "button",
+      `btn ${isCurrent ? "btn--emerald" : "btn--primary"} btn--sm`,
+      isCurrent ? "Active Track — View Roadmap" : "Activate Track"
+    );
+    btn.type = "button";
+    btn.addEventListener("click", () => activateTrack(rec.track_id, true));
+    actions.appendChild(btn);
+    card.appendChild(actions);
+    return card;
   }
 
   function renderDiscoverResults(data) {
     const clarityCard = document.getElementById("discover-clarity-card");
     const claritySummary = document.getElementById("discover-clarity-summary");
+    const clarityAssumption = document.getElementById("discover-clarity-assumption");
     const recPill = document.getElementById("discover-recommended-pill");
     const container = document.getElementById("discover-tracks-list");
+    const secWrap = document.getElementById("discover-secondary-section");
+    const secGrid = document.getElementById("discover-secondary-grid");
 
+    const recs = (data && Array.isArray(data.recommendations)) ? data.recommendations : [];
     if (data && data.clarity_summary) {
       clarityCard.hidden = false;
       claritySummary.textContent = data.clarity_summary;
       recPill.textContent = `Top Fit: ${getTrackTitle(data.recommended_track)}`;
+      if (clarityAssumption) {
+        clarityAssumption.textContent = (recs[0] && recs[0].assumptions_note) || "";
+      }
     } else {
       clarityCard.hidden = true;
     }
 
-    const recs = (data && Array.isArray(data.recommendations)) ? data.recommendations : [];
     container.replaceChildren();
+    if (secGrid) secGrid.replaceChildren();
 
-    recs.forEach((rec) => {
-      const isCurrent = rec.track_id === state.activeTrackId;
-      const card = el(
-        "article",
-        `glass-card track-rec-card${isCurrent ? " is-active-track" : ""}`
-      );
-
-      const head = el("div", "track-rec-head");
-      const left = el("div");
-      left.appendChild(el("h3", "card-title", rec.title));
-      left.appendChild(el("p", "card-sub", rec.tagline));
-      head.appendChild(left);
-
-      const scoreBadge = el("span", "badge badge--cyan", `${rec.match_score}% Match`);
-      head.appendChild(scoreBadge);
-      card.appendChild(head);
-
-      const meta = el("div", "track-meta-row");
-      meta.appendChild(el("span", "badge badge--indigo", `Fresher: ${rec.avg_india_fresher_lpa}`));
-      meta.appendChild(el("span", "badge badge--emerald", rec.demand_signal));
-      card.appendChild(meta);
-
-      card.appendChild(el("p", "track-why", rec.why_it_fits));
-
-      if (rec.score_breakdown && Object.keys(rec.score_breakdown).length > 0) {
-        const bdRow = el("div", "fit-breakdown-row");
-        bdRow.appendChild(el("span", "badge badge--cyan", `Skills: +${rec.score_breakdown.skill_alignment ?? 0}/45`));
-        bdRow.appendChild(el("span", "badge badge--indigo", `Interests: +${rec.score_breakdown.interest_alignment ?? 0}/45`));
-        bdRow.appendChild(el("span", "badge badge--emerald", `Baseline: +${rec.score_breakdown.baseline ?? 0}`));
-        card.appendChild(bdRow);
+    recs.forEach((rec, idx) => {
+      const card = buildDiscoverRecCard(rec);
+      if (idx === 0 || !secGrid) {
+        container.appendChild(card);
+      } else {
+        secGrid.appendChild(card);
       }
-      if (rec.assumptions_note) {
-        card.appendChild(el("p", "telemetry-sub", rec.assumptions_note));
-      }
-
-      const skillsWrap = el("div", "pill-cloud");
-      (rec.matched_skills || []).forEach((s) =>
-        skillsWrap.appendChild(el("span", "badge badge--emerald", `Matched: ${s}`))
-      );
-      (rec.missing_core_skills || []).forEach((s) =>
-        skillsWrap.appendChild(el("span", "badge badge--amber", `Gap: ${s}`))
-      );
-      card.appendChild(skillsWrap);
-
-      const actions = el("div", "form-actions");
-      const btn = el(
-        "button",
-        `btn ${isCurrent ? "btn--emerald" : "btn--primary"} btn--sm`,
-        isCurrent ? "Active Track — View Roadmap" : "Activate Track"
-      );
-      btn.type = "button";
-      btn.addEventListener("click", () => activateTrack(rec.track_id, true));
-      actions.appendChild(btn);
-      card.appendChild(actions);
-
-      container.appendChild(card);
     });
+
+    if (secWrap) secWrap.hidden = recs.length <= 1;
   }
 
   async function runDiscover(navigateAfter = false) {
