@@ -319,6 +319,8 @@ def test_frontend_serving_and_dockerfile_packaging(client: TestClient) -> None:
     dockerfile_text = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY app ./app" in dockerfile_text
     assert "COPY static ./static" in dockerfile_text
+    assert "HEALTHCHECK" in dockerfile_text
+    assert (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml").is_file()
 
 
 def test_ats_bullet_rewrite_does_not_fabricate_metrics(client: TestClient) -> None:

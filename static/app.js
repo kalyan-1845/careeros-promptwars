@@ -1401,6 +1401,73 @@
     }
   }
 
+  function buildOpportunityStatusControl(opp) {
+    const statusRow = el("div", "opp-status-row");
+    const selectId = `opp-status-${opp.id}`;
+    const label = el("label", "telemetry-label", "Track Application");
+    label.setAttribute("for", selectId);
+
+    const select = document.createElement("select");
+    select.id = selectId;
+    select.className = "opp-status-select";
+    ["Not Tracked", "Saved", "Applied", "Interviewing"].forEach((optVal) => {
+      const opt = document.createElement("option");
+      opt.value = optVal;
+      opt.textContent = optVal;
+      select.appendChild(opt);
+    });
+    select.value = state.opportunityStatuses[opp.id] || "Not Tracked";
+    select.addEventListener("change", () => {
+      if (select.value === "Not Tracked") {
+        delete state.opportunityStatuses[opp.id];
+      } else {
+        state.opportunityStatuses[opp.id] = select.value;
+      }
+      updateAllSyncedViews();
+      showToast(`Updated "${opp.title}" status: ${select.value}`);
+    });
+
+    statusRow.appendChild(label);
+    statusRow.appendChild(select);
+    return statusRow;
+  }
+
+  function buildOpportunityCard(opp) {
+    const card = el("article", "glass-card opportunity-card");
+    const top = el("div", "stack-col");
+
+    const head = el("div", "card-head-between");
+    head.appendChild(el("h3", "card-title", opp.title));
+    head.appendChild(el("span", "badge badge--emerald", `${opp.fit_score}% Fit`));
+    top.appendChild(head);
+
+    const meta = el("div", "track-meta-row");
+    meta.appendChild(el("span", "badge badge--indigo", opp.category));
+    meta.appendChild(el("span", "badge badge--amber", `Deadline: ${opp.deadline}`));
+    meta.appendChild(el("span", "badge badge--cyan", opp.location));
+    top.appendChild(meta);
+
+    top.appendChild(el("p", "card-sub", opp.apply_hint));
+
+    const matched = el("div", "pill-cloud");
+    (opp.matched_skills || []).forEach((s) =>
+      matched.appendChild(el("span", "badge badge--emerald", `Match: ${s}`))
+    );
+    top.appendChild(matched);
+
+    if (isSafeHttpUrl(opp.url)) {
+      const link = el("a", "", "View Official Program Page");
+      link.href = opp.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      top.appendChild(link);
+    }
+
+    card.appendChild(top);
+    card.appendChild(buildOpportunityStatusControl(opp));
+    return card;
+  }
+
   function renderOpportunities() {
     const filterBar = document.getElementById("opportunities-filter-bar");
     const grid = document.getElementById("opportunities-grid");
@@ -1430,70 +1497,7 @@
         ? opps
         : opps.filter((o) => o.category === state.opportunityFilter);
 
-    filtered.forEach((opp) => {
-      const card = el("article", "glass-card opportunity-card");
-      const top = el("div", "stack-col");
-
-      const head = el("div", "card-head-between");
-      head.appendChild(el("h3", "card-title", opp.title));
-      head.appendChild(el("span", "badge badge--emerald", `${opp.fit_score}% Fit`));
-      top.appendChild(head);
-
-      const meta = el("div", "track-meta-row");
-      meta.appendChild(el("span", "badge badge--indigo", opp.category));
-      meta.appendChild(el("span", "badge badge--amber", `Deadline: ${opp.deadline}`));
-      meta.appendChild(el("span", "badge badge--cyan", opp.location));
-      top.appendChild(meta);
-
-      top.appendChild(el("p", "card-sub", opp.apply_hint));
-
-      const matched = el("div", "pill-cloud");
-      (opp.matched_skills || []).forEach((s) =>
-        matched.appendChild(el("span", "badge badge--emerald", `Match: ${s}`))
-      );
-      top.appendChild(matched);
-
-      if (isSafeHttpUrl(opp.url)) {
-        const link = el("a", "", "View Official Program Page");
-        link.href = opp.url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        top.appendChild(link);
-      }
-
-      card.appendChild(top);
-
-      const statusRow = el("div", "opp-status-row");
-      const selectId = `opp-status-${opp.id}`;
-      const label = el("label", "telemetry-label", "Track Application");
-      label.setAttribute("for", selectId);
-
-      const select = document.createElement("select");
-      select.id = selectId;
-      select.className = "opp-status-select";
-      ["Not Tracked", "Saved", "Applied", "Interviewing"].forEach((optVal) => {
-        const opt = document.createElement("option");
-        opt.value = optVal;
-        opt.textContent = optVal;
-        select.appendChild(opt);
-      });
-      select.value = state.opportunityStatuses[opp.id] || "Not Tracked";
-      select.addEventListener("change", () => {
-        if (select.value === "Not Tracked") {
-          delete state.opportunityStatuses[opp.id];
-        } else {
-          state.opportunityStatuses[opp.id] = select.value;
-        }
-        updateAllSyncedViews();
-        showToast(`Updated "${opp.title}" status: ${select.value}`);
-      });
-
-      statusRow.appendChild(label);
-      statusRow.appendChild(select);
-      card.appendChild(statusRow);
-
-      grid.appendChild(card);
-    });
+    filtered.forEach((opp) => grid.appendChild(buildOpportunityCard(opp)));
   }
 
   // ========================================================================
@@ -2238,9 +2242,7 @@
   // ========================================================================
   // Event Wiring & Bootstrap
   // ========================================================================
-  function bindEvents() {
-    setupTabs();
-
+  function bindDiscoverAndRoadmapEvents() {
     document.getElementById("btn-dismiss-error").addEventListener("click", clearError);
     document.getElementById("btn-reset-demo").addEventListener("click", resetDemo);
 
@@ -2268,7 +2270,9 @@
     document
       .getElementById("btn-refresh-opportunities")
       .addEventListener("click", loadOpportunities);
+  }
 
+  function bindIdentityAndJobsEvents() {
     document.getElementById("add-bullet-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const input = document.getElementById("new-bullet-input");
@@ -2300,7 +2304,9 @@
     document.getElementById("interview-form").addEventListener("submit", submitInterviewAnswer);
     document.getElementById("outreach-recipient").addEventListener("input", renderOutreachTemplates);
     document.getElementById("outreach-company").addEventListener("input", renderOutreachTemplates);
+  }
 
+  function bindAgentAndProofEvents() {
     document.getElementById("agent-chat-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const input = document.getElementById("agent-message-input");
@@ -2366,6 +2372,13 @@
         showToast("Cancelled Agent profile change.");
       });
     }
+  }
+
+  function bindEvents() {
+    setupTabs();
+    bindDiscoverAndRoadmapEvents();
+    bindIdentityAndJobsEvents();
+    bindAgentAndProofEvents();
   }
 
   // ========================================================================

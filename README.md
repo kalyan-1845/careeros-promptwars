@@ -1,7 +1,30 @@
 # CareerOS — From Career Confusion to Career Clarity
 
+> **Live Demo:** [`https://careeros-promptwars.onrender.com/`](https://careeros-promptwars.onrender.com/) (zero-setup live workspace; runs full Hybrid AI + Deterministic Career Intelligence out of the box)  
 > **Chosen Vertical:** `CareerOS – AI-Powered Career Operating System` for Students & Early-Career Builders  
 > Built for **PromptWars / Hack2Skill** — an integrated, stateful career execution platform that takes students from *"I don't know what role fits me"* to *"I have a targeted roadmap, verified skills, proof-of-work projects, matched opportunities, an ATS-ready resume/identity, interview readiness, and a state-aware AI Career Agent."*
+
+### Project Structure
+
+```text
+careeros-promptwars/
+├── app/
+│   ├── api/routes.py               # 14 FastAPI REST endpoints across all 8 blocks
+│   ├── core/config.py              # Pydantic environment configuration & safe defaults
+│   ├── core/security.py            # OWASP headers, sliding-window rate limiter, HMAC proofs
+│   ├── data/career_catalog.py      # Curated 5-track taxonomy, quizzes, projects, jobs & opps
+│   ├── models/schemas.py           # Strict Pydantic v2 request/response contracts
+│   └── services/
+│       ├── ai_agent.py             # Hybrid Gemini 2.5 Flash + TTL cache + deterministic fallback
+│       ├── career_engine.py        # Track scoring, roadmaps, quiz grading, ATS & readiness
+│       ├── github_analyzer.py      # Live GitHub Proof-of-Work verifier + signed evidence tokens
+│       └── jd_matcher.py           # Job Description X-Ray + 7-day closing sprint generator
+├── static/                         # Accessible, responsive vanilla HTML/CSS/JS SPA
+├── tests/                          # Unit + FastAPI integration tests (pytest)
+├── .github/workflows/ci.yml        # Automated GitHub Actions syntax & pytest CI pipeline
+├── Dockerfile                      # Hardened non-root Python 3.12 container with HEALTHCHECK
+└── requirements.txt
+```
 
 ---
 
@@ -162,8 +185,9 @@ gcloud run services update careeros \
   - Per-IP `SlidingWindowRateLimiter` protects `/api/*` endpoints (returning HTTP `429` with `Retry-After: 60` when exceeded, while leaving `/api/health` exempt for Cloud Run probes).
   - Pydantic v2 validators strip ASCII control characters via `sanitize_text`, enforce strict field bounds (`weekly_hours` in `2..60`, `goal_timeline_weeks` in `4..52`, `answer_text` min/max lengths), quiz delivery strips `correct_index` server-side, and `/api/learn/quiz` + `/api/github/analyze` issue HMAC-SHA256 `evidence_token` proofs verified by `/api/agent/chat` so client state cannot forge quiz or GitHub badges (`completed_task_ids` and local session state remain `localStorage`-persisted in this database-free MVP; set `EVIDENCE_SIGNING_SECRET` when scaling across instances).
   - Container runs as unprivileged `appuser` (UID `10001`).
-- **Automated Testing**:
+- **Automated Testing & CI**:
   - `tests/test_career_engine.py` unit-tests discovery matching, 4-phase roadmap generation, quiz grading and `correct_index` stripping, opportunity ranking, ATS scoring/bullet rewrites, mock interview rubric evaluation, and readiness score calculation.
-  - `tests/test_api.py` integration-tests every REST endpoint via FastAPI `TestClient`, input validation (`422`), deterministic fallback + cache behavior on `/api/agent/chat`, OWASP security headers, and rate-limiter `429` enforcement.
+  - `tests/test_api.py` integration-tests every REST endpoint via FastAPI `TestClient`, input validation (`422`), live/mocked Gemini + deterministic fallback + cache behavior on `/api/agent/chat`, HMAC evidence-token enforcement, OWASP security + cache headers, and rate-limiter `429` enforcement.
+  - `.github/workflows/ci.yml` runs Python bytecode compilation and `pytest -v` on every push and pull request to `main`.
 - **Accessibility**:
-  - Semantic HTML landmarks, keyboard-navigable workspace tabs, clear color-contrast ratios, and responsive layouts across desktop and mobile viewports.
+  - Semantic HTML landmarks, keyboard-navigable workspace tabs, `aria-hidden="true"` on decorative SVGs, `aria-live` status updates, focus-visible indicators, `prefers-reduced-motion` support, and responsive layouts across desktop and mobile viewports.
