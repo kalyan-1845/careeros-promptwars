@@ -1,0 +1,222 @@
+"""Integration tests for CareerOS FastAPI routes, validation, headers, and rate limits."""
+
+from fastapi.testclient import TestClient
+
+from app.core.security import SlidingWindowRateLimiter
+from app.services.career_data import LEARNING_MODULES
+
+
+def test_health_and_tracks_endpoints(client: TestClient) -> None:
+    """Health check and tracks catalog endpoints return valid metadata."""
+    health_resp = client.get("/api/health")
+    assert health_resp.status_code == 200
+    health_data = health_resp.json()
+    assert health_data["status"] == "ok"
+    assert health_data["gemini_configured"] is False
+
+    tracks_resp = client.get("/api/tracks")
+    assert tracks_resp.status_code == 200
+    tracks_data = tracks_resp.json()
+    assert len(tracks_data["tracks"]) == 5
+    track_ids = {track["track_id"] for track in tracks_data["tracks"]}
+    assert "ai_ml_engineer" in track_ids
+    assert "fullstack_cloud" in track_ids
+
+
+def test_discover_and_roadmap_endpoints(client: TestClient) -> None:
+    """Discover ranks tracks and Roadmap returns a 4-phase task plan."""
+    discover_resp = client.post(
+        "/api/discover",
+        json={
+            "name": "Rohan",
+            "year_of_study": "3rd Year B.Tech",
+            "interests": ["web", "cloud", "react", "api"],
+            "current_skills": ["TypeScript", "React", "Docker"],
+            "weekly_hours": 14,
+            "goal_timeline_weeks": 12,
+            "career_confusion_note": "Want to build scalable fullstack SaaS apps.",
+        },
+    )
+    assert discover_resp.status_code == 200
+    discover_data = discover_resp.json()
+    assert discover_data["recommended_track"] == "fullstack_cloud"
+    assert len(discover_data["recommendations"]) == 5
+
+    roadmap_resp = client.post(
+        "/api/roadmap",
+        json={
+            "track_id": "fullstack_cloud",
+            "current_skills": ["TypeScript", "React"],
+            "weekly_hours": 14,
+            "completed_task_ids": [],
+        },
+    )
+    assert roadmap_resp.status_code == 200
+    roadmap_data = roadmap_resp.json()
+    assert roadmap_data["track_id"] == "fullstack_cloud"
+    assert len(roadmap_data["tasks"]) == 8
+    assert roadmap_data["completion_percent"] == 25
+
+
+def test_learn_modules_and_quiz_endpoints(client: TestClient) -> None:
+    """Learn endpoint hides answer keys and quiz grading unlocks badge on passing score."""
+    learn_resp = client.get("/api/learn/ai_ml_engineer")
+    assert learn_resp.status_code == 200
+    learn_data = learn_resp.json()
+    assert learn_data["track_id"] == "ai_ml_engineer"
+    for module in learn_data["modules"]:
+        for question in module["questions"]:
+            assert "correct_index" not in question
+
+    correct_answers = [q["correct_index"] for q in LEARNING_MODULES["ai_ml_engineer"][0]["questions"]]
+    quiz_resp = client.post(
+        "/api/learn/quiz",
+        json={
+            "track_id": "ai_ml_engineer",
+            "skill_name": "PyTorch",
+            "answers": correct_answers,
+        },
+    )
+    assert quiz_resp.status_code == 200
+    quiz_data = quiz_resp.json()
+    assert quiz_data["score_percent"] == 100
+    assert quiz_data["badge_unlocked"] is True
+
+
+def test_projects_opportunities_identity_and_jobs_endpoints(client: TestClient) -> None:
+    """Blocks 4, 5, 6, and 7 endpoints return structured CareerOS payloads."""
+    proj_resp = client.get("/api/projects/ai_ml_engineer")
+    assert proj_resp.status_code == 200
+    assert len(proj_resp.json()["projects"]) >= 1
+
+    opp_resp = client.get("/api/opportunities?track_id=ai_ml_engineer&skills=Python,PyTorch")
+    assert opp_resp.status_code == 200
+    opportunities = opp_resp.json()["opportunities"]
+    assert len(opportunities) >= 1
+    assert "fit_score" in opportunities[0]
+
+    ats_resp = client.post(
+        "/api/identity/ats",
+        json={
+            "track_id": "ai_ml_engineer",
+            "student_name": "Ananya",
+            "skills": ["Python", "FastAPI"],
+            "shipped_projects": ["Hybrid RAG Assistant"],
+            "bullets": ["built rag app"],
+        },
+    )
+    assert ats_resp.status_code == 200
+    ats_data = ats_resp.json()
+    assert 20 <= ats_data["ats_score"] <= 99
+    assert len(ats_data["bullet_reviews"]) == 1
+    assert "Ananya" in ats_data["linkedin_headline"]
+
+    jobs_resp = client.get("/api/jobs/ai_ml_engineer")
+    assert jobs_resp.status_code == 200
+    jobs_data = jobs_resp.json()
+    assert len(jobs_data["questions"]) >= 1
+    assert "outreach_templates" in jobs_data
+
+    eval_resp = client.post(
+        "/api/jobs/interview",
+        json={
+            "track_id": "ai_ml_engineer",
+            "question_id": "aiml-iq-1",
+            "answer_text": (
+                "We combine semantic chunking, hybrid search, and rerank steps with citation "
+                "grounding and faithfulness eval benchmarks to keep latency low because reliability matters."
+            ),
+            "skills": ["Python", "RAG & Vector DBs"],
+        },
+    )
+    assert eval_resp.status_code == 200
+    eval_data = eval_resp.json()
+    assert eval_data["question_id"] == "aiml-iq-1"
+    assert eval_data["score"] >= 50
+    assert "sample_strong_answer" in eval_data
+
+
+def test_agent_chat_deterministic_fallback_and_cache_hit(client: TestClient) -> None:
+    """Agent chat uses deterministic_fallback when GEMINI_API_KEY is empty and caches repeat calls."""
+    payload = {
+        "message": "What capstone project should I build next?",
+        "track_id": "ai_ml_engineer",
+        "student_name": "Kabir",
+        "current_skills": ["Python"],
+        "completed_tasks": 2,
+        "shipped_projects": [],
+        "saved_opportunities": [],
+    }
+    first_resp = client.post("/api/agent/chat", json=payload)
+    assert first_resp.status_code == 200
+    first_data = first_resp.json()
+    assert first_data["mode"] == "deterministic_fallback"
+    assert first_data["readiness_score"] > 0
+    assert len(first_data["suggested_actions"]) >= 1
+
+    second_resp = client.post("/api/agent/chat", json=payload)
+    assert second_resp.status_code == 200
+    second_data = second_resp.json()
+    assert second_data["mode"] == "cached"
+    assert second_data["reply"] == first_data["reply"]
+
+
+def test_input_validation_errors_return_422(client: TestClient) -> None:
+    """Out-of-bounds weekly_hours and empty/too-short answer_text fail Pydantic validation (422)."""
+    bad_discover = client.post(
+        "/api/discover",
+        json={
+            "name": "Test",
+            "weekly_hours": 100,
+        },
+    )
+    assert bad_discover.status_code == 422
+
+    bad_interview = client.post(
+        "/api/jobs/interview",
+        json={
+            "track_id": "ai_ml_engineer",
+            "question_id": "aiml-iq-1",
+            "answer_text": "",
+        },
+    )
+    assert bad_interview.status_code == 422
+
+
+def test_owasp_security_headers_present(client: TestClient) -> None:
+    """All API responses include required OWASP defensive security headers."""
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+    assert resp.headers.get("X-Frame-Options") == "DENY"
+    csp = resp.headers.get("Content-Security-Policy", "")
+    assert "default-src 'self'" in csp
+    assert "script-src 'self'" in csp
+
+
+def test_sliding_window_rate_limiter_unit_and_429_response(
+    tight_rate_limit_client: TestClient,
+) -> None:
+    """Verify SlidingWindowRateLimiter quota enforcement both directly and via HTTP 429."""
+    limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+    assert limiter.allow_request("1.2.3.4", now=100.0) == (True, 1)
+    assert limiter.allow_request("1.2.3.4", now=110.0) == (True, 0)
+    assert limiter.allow_request("1.2.3.4", now=120.0) == (False, 0)
+    # First entry (100.0) expires at 161.0 leaving 110.0 active; full window clears by 222.0
+    assert limiter.allow_request("1.2.3.4", now=161.0) == (True, 0)
+    assert limiter.allow_request("1.2.3.4", now=222.0) == (True, 1)
+
+    # HTTP integration check with RATE_LIMIT_PER_MINUTE=3
+    for expected_remaining in ("2", "1", "0"):
+        ok_resp = tight_rate_limit_client.get("/api/tracks")
+        assert ok_resp.status_code == 200
+        assert ok_resp.headers.get("X-RateLimit-Remaining") == expected_remaining
+
+    blocked_resp = tight_rate_limit_client.get("/api/tracks")
+    assert blocked_resp.status_code == 429
+    assert blocked_resp.headers.get("Retry-After") == "60"
+    assert blocked_resp.json()["error"] == "rate_limit_exceeded"
+
+    # Health check remains exempt from rate limiting
+    health_resp = tight_rate_limit_client.get("/api/health")
+    assert health_resp.status_code == 200

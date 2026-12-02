@@ -1,0 +1,305 @@
+"""State-aware CareerOS AI Strategist with Gemini live mode, TTL cache, and deterministic fallback."""
+
+import asyncio
+from collections import OrderedDict
+import hashlib
+import json
+import time
+from typing import Any
+
+import httpx
+
+from app.core.config import Settings, get_settings
+from app.models.schemas import AgentAction, AgentChatRequest, AgentChatResponse, CareerTrackId
+from app.services.career_data import CAPSTONE_PROJECTS, OUTREACH_TEMPLATES, TRACK_CATALOG, TRACK_IDS
+from app.services.career_engine import (
+    build_roadmap,
+    calculate_readiness_score,
+    rank_opportunities,
+)
+from app.models.schemas import RoadmapRequest
+
+_GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+_VALID_ACTIONS = frozenset({
+    "switch_track",
+    "navigate_tab",
+    "add_skill",
+    "recommend_project",
+    "generate_outreach",
+})
+
+
+class CareerAgentService:
+    """Orchestrates live Gemini career coaching with caching, retries, and offline fallback."""
+
+    def __init__(self, ttl_seconds: float = 300.0, max_cache_entries: int = 128) -> None:
+        self._ttl_seconds = ttl_seconds
+        self._max_cache_entries = max(1, max_cache_entries)
+        self._cache: OrderedDict[str, tuple[float, AgentChatResponse]] = OrderedDict()
+
+    def clear_cache(self) -> None:
+        """Clear all cached agent responses."""
+        self._cache.clear()
+
+    @staticmethod
+    def _build_cache_key(req: AgentChatRequest) -> str:
+        """Create a deterministic cache key from the prompt and student state."""
+        payload = {
+            "m": req.message.strip().lower(),
+            "t": req.track_id,
+            "s": sorted(s.strip().lower() for s in req.current_skills),
+            "c": req.completed_tasks,
+            "p": sorted(p.strip().lower() for p in req.shipped_projects),
+            "o": sorted(o.strip().lower() for o in req.saved_opportunities),
+        }
+        encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def _get_cached(self, cache_key: str) -> AgentChatResponse | None:
+        """Return cached response if present and within TTL, refreshing LRU order."""
+        entry = self._cache.get(cache_key)
+        if entry is None:
+            return None
+        created_at, response = entry
+        if time.monotonic() - created_at > self._ttl_seconds:
+            self._cache.pop(cache_key, None)
+            return None
+        self._cache.move_to_end(cache_key)
+        return response.model_copy(update={"mode": "cached"})
+
+    def _set_cached(self, cache_key: str, response: AgentChatResponse) -> None:
+        """Insert a response into the bounded LRU TTL cache."""
+        self._cache[cache_key] = (time.monotonic(), response)
+        self._cache.move_to_end(cache_key)
+        while len(self._cache) > self._max_cache_entries:
+            self._cache.popitem(last=False)
+
+    async def chat(self, req: AgentChatRequest, settings: Settings | None = None) -> AgentChatResponse:
+        """Answer a student's career question using cache, Gemini REST API, or fallback."""
+        cfg = settings or get_settings()
+        readiness = calculate_readiness_score(
+            req.track_id, req.current_skills, req.completed_tasks, req.shipped_projects
+        )
+        cache_key = self._build_cache_key(req)
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            return cached.model_copy(update={"readiness_score": readiness})
+
+        response: AgentChatResponse | None = None
+        if cfg.gemini_api_key:
+            response = await self._call_gemini_with_retry(req, readiness, cfg)
+
+        if response is None:
+            response = self._build_deterministic_reply(req, readiness)
+
+        self._set_cached(cache_key, response)
+        return response
+
+    async def _call_gemini_with_retry(
+        self, req: AgentChatRequest, readiness: int, cfg: Settings
+    ) -> AgentChatResponse | None:
+        """Call Gemini generateContent endpoint with 10s timeout and bounded retries."""
+        url = f"{_GEMINI_API_BASE}/{cfg.gemini_model}:generateContent"
+        headers = {"Content-Type": "application/json", "x-goog-api-key": cfg.gemini_api_key}
+        body = self._build_gemini_payload(req, readiness)
+
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.post(url, headers=headers, json=body)
+                if resp.status_code == 200:
+                    return self._parse_gemini_response(resp.json(), req, readiness)
+                if resp.status_code not in {429, 500, 502, 503, 504}:
+                    return None
+            except (httpx.TimeoutException, httpx.RequestError, ValueError, KeyError):
+                pass
+            if attempt < 2:
+                await asyncio.sleep(0.4 * (2**attempt))
+        return None
+
+    @staticmethod
+    def _build_gemini_payload(req: AgentChatRequest, readiness: int) -> dict[str, Any]:
+        """Construct structured Gemini REST request payload grounded in user state."""
+        track_meta = TRACK_CATALOG[req.track_id]
+        prompt = (
+            "You are CareerOS Strategist for an engineering student. Be concise, concrete, and actionable.\n"
+            f"Student: {req.student_name} | Track: {track_meta['title']} ({req.track_id})\n"
+            f"Readiness: {readiness}/100 | Skills: {req.current_skills}\n"
+            f"Completed Roadmap Tasks: {req.completed_tasks}/8 | Shipped Projects: {req.shipped_projects}\n"
+            f"Saved Opportunities: {req.saved_opportunities}\n"
+            f"Core Track Skills: {track_meta['core_skills']}\n"
+            f"User Question: {req.message}\n\n"
+            "Respond strictly as JSON with keys:\n"
+            '{"reply": "<2-4 actionable sentences>", '
+            '"suggested_actions": [{"action_type": "navigate_tab|add_skill|switch_track|recommend_project|generate_outreach", '
+            '"label": "<short button label>", "payload": "<target tab/skill/track/project/outreach>"}]}'
+        )
+        return {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 450, "responseMimeType": "application/json"},
+        }
+
+    def _parse_gemini_response(
+        self, raw: dict[str, Any], req: AgentChatRequest, readiness: int
+    ) -> AgentChatResponse | None:
+        """Extract validated reply and AgentActions from Gemini JSON output."""
+        try:
+            text = raw["candidates"][0]["content"]["parts"][0]["text"]
+            parsed = json.loads(text)
+            reply = str(parsed.get("reply", "")).strip()
+            if not reply:
+                return None
+            actions = self._sanitize_actions(parsed.get("suggested_actions", []), req)
+            return AgentChatResponse(
+                reply=reply,
+                mode="gemini_live",
+                readiness_score=readiness,
+                suggested_actions=actions,
+            )
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None
+
+    def _sanitize_actions(self, raw_actions: Any, req: AgentChatRequest) -> list[AgentAction]:
+        """Validate and bound suggested actions returned by an LLM."""
+        actions: list[AgentAction] = []
+        if isinstance(raw_actions, list):
+            for item in raw_actions[:3]:
+                if not isinstance(item, dict):
+                    continue
+                atype = str(item.get("action_type", ""))
+                label = str(item.get("label", "")).strip()[:60]
+                payload = str(item.get("payload", "")).strip()[:240]
+                if atype in _VALID_ACTIONS and label and payload:
+                    actions.append(AgentAction(action_type=atype, label=label, payload=payload))  # type: ignore[arg-type]
+        return actions or self._default_actions(req)
+
+    @staticmethod
+    def _detect_track_mention(message_l: str, current_track: CareerTrackId) -> CareerTrackId | None:
+        """Detect if the user explicitly asks about a different CareerOS track."""
+        hints: dict[CareerTrackId, tuple[str, ...]] = {
+            "ai_ml_engineer": ("ai", "ml", "llm", "pytorch", "rag"),
+            "fullstack_cloud": ("fullstack", "full-stack", "react", "cloud", "backend"),
+            "data_analytics": ("analytics", "data analyst", "sql", "dbt", "bi"),
+            "cybersecurity_engineer": ("cyber", "security", "appsec", "owasp", "soc"),
+            "product_devrel": ("devrel", "product engineer", "sdk", "technical writing"),
+        }
+        for tid in TRACK_IDS:
+            if tid != current_track and any(token in message_l for token in hints[tid]):
+                return tid
+        return None
+
+    def _default_actions(self, req: AgentChatRequest) -> list[AgentAction]:
+        """Generate fallback high-leverage actions based on current track gaps."""
+        meta = TRACK_CATALOG[req.track_id]
+        norm_skills = {s.lower() for s in req.current_skills}
+        missing = [s for s in meta["core_skills"] if s.lower() not in norm_skills]
+        next_project = CAPSTONE_PROJECTS[req.track_id][0]["title"]
+        actions: list[AgentAction] = [
+            AgentAction(action_type="navigate_tab", label="Open Roadmap", payload="roadmap")
+        ]
+        if missing:
+            actions.append(AgentAction(action_type="add_skill", label=f"Add {missing[0]}", payload=missing[0]))
+        actions.append(
+            AgentAction(action_type="recommend_project", label="Build Top Capstone", payload=next_project)
+        )
+        return actions[:3]
+
+    def _build_deterministic_reply(self, req: AgentChatRequest, readiness: int) -> AgentChatResponse:
+        """Run CareerOS deterministic strategist when Gemini is unconfigured or unavailable."""
+        msg_l = req.message.lower()
+        meta = TRACK_CATALOG[req.track_id]
+        norm_skills = {s.lower() for s in req.current_skills}
+        missing = [s for s in meta["core_skills"] if s.lower() not in norm_skills]
+        next_proj = next(
+            (p["title"] for p in CAPSTONE_PROJECTS[req.track_id] if p["title"] not in req.shipped_projects),
+            CAPSTONE_PROJECTS[req.track_id][0]["title"],
+        )
+
+        reply, actions = self._resolve_intent_response(req, msg_l, readiness, meta, missing, next_proj)
+        mentioned = self._detect_track_mention(msg_l, req.track_id)
+        if mentioned and ("switch" in msg_l or "or " in msg_l or "confus" in msg_l):
+            actions.insert(
+                0,
+                AgentAction(
+                    action_type="switch_track",
+                    label=f"Explore {TRACK_CATALOG[mentioned]['title']}",
+                    payload=mentioned,
+                ),
+            )
+        return AgentChatResponse(
+            reply=reply,
+            mode="deterministic_fallback",
+            readiness_score=readiness,
+            suggested_actions=(actions or self._default_actions(req))[:3],
+        )
+
+    @staticmethod
+    def _build_outreach_reply(
+        req: AgentChatRequest, readiness: int, next_proj: str
+    ) -> tuple[str, list[AgentAction]]:
+        """Build internship/interview/outreach response and copyable DM action."""
+        lead_proj = req.shipped_projects[0] if req.shipped_projects else next_proj
+        dm = OUTREACH_TEMPLATES[req.track_id]["cold_dm"].format(
+            recruiter_or_founder="Hiring Lead", project=lead_proj, company="your team"
+        )
+        reply = (
+            f"With {req.completed_tasks} tasks done and {len(req.shipped_projects)} project(s) shipped, "
+            f"your readiness is {readiness}/100. Pair '{lead_proj}' with a mock interview drill and outreach."
+        )
+        return reply, [
+            AgentAction(action_type="navigate_tab", label="Practice Interview", payload="jobs"),
+            AgentAction(action_type="generate_outreach", label="Copy Outreach DM", payload=dm),
+        ]
+
+    def _resolve_intent_response(
+        self,
+        req: AgentChatRequest,
+        msg_l: str,
+        readiness: int,
+        meta: dict[str, Any],
+        missing: list[str],
+        next_proj: str,
+    ) -> tuple[str, list[AgentAction]]:
+        """Route deterministic career guidance based on user message intent and current state."""
+        if any(k in msg_l for k in ("resume", "ats", "linkedin", "pitch", "bullet")):
+            reply = (
+                f"{req.student_name}, your {meta['title']} readiness is {readiness}/100. "
+                f"Quantify outcomes in your bullets and include missing keywords: "
+                f"{', '.join(missing[:3]) or 'all core keywords covered'}."
+            )
+            return reply, [
+                AgentAction(action_type="navigate_tab", label="Score Resume ATS", payload="identity"),
+                AgentAction(action_type="generate_outreach", label="Draft Cold DM", payload=OUTREACH_TEMPLATES[req.track_id]["cold_dm"]),
+            ]
+        if any(k in msg_l for k in ("intern", "job", "interview", "outreach", "referral", "apply")):
+            return self._build_outreach_reply(req, readiness, next_proj)
+        if any(k in msg_l for k in ("hackathon", "opportunit", "fellowship", "gsoc")):
+            top_opp = rank_opportunities(req.track_id, req.current_skills)[0]
+            reply = (
+                f"Top opportunity match for {meta['title']}: {top_opp['title']} "
+                f"({top_opp['fit_score']}% fit, {top_opp['deadline']}). Tip: {top_opp['apply_hint']}"
+            )
+            return reply, [AgentAction(action_type="navigate_tab", label="View Opportunities", payload="opportunities")]
+        if any(k in msg_l for k in ("project", "capstone", "portfolio", "build")):
+            reply = (
+                f"Your highest-leverage next build is '{next_proj}'. Shipping it provides concrete proof-of-work "
+                f"for {meta['title']} roles and lifts your {readiness}/100 readiness score."
+            )
+            return reply, [
+                AgentAction(action_type="recommend_project", label=f"Pick {next_proj[:28]}", payload=next_proj),
+                AgentAction(action_type="navigate_tab", label="Open Projects Lab", payload="projects"),
+            ]
+        roadmap = build_roadmap(RoadmapRequest(track_id=req.track_id, current_skills=req.current_skills))
+        focus_skill = missing[0] if missing else meta["core_skills"][0]
+        reply = (
+            f"{req.student_name}, your {meta['title']} readiness is {readiness}/100 "
+            f"({len(req.current_skills)} skills, {req.completed_tasks} tasks done, "
+            f"{len(req.saved_opportunities)} saved opportunities). Next step: {roadmap.next_best_action}"
+        )
+        actions = [AgentAction(action_type="recommend_project", label="Target Next Capstone", payload=next_proj)]
+        if missing:
+            actions.insert(0, AgentAction(action_type="add_skill", label=f"Track {focus_skill}", payload=focus_skill))
+        return reply, actions
+
+
+career_agent_service = CareerAgentService()

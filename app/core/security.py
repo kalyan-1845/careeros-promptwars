@@ -1,0 +1,99 @@
+"""Security middleware, input sanitization, and sliding-window rate limiting."""
+
+from collections import defaultdict, deque
+import html
+import re
+import time
+from typing import Callable
+
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sanitize_text(value: str, max_length: int = 1000) -> str:
+    """Strip control characters, collapse unsafe edges, and bound text length."""
+    cleaned = _CONTROL_CHAR_RE.sub("", value or "").strip()
+    return cleaned[:max_length]
+
+
+def escape_html_text(value: str) -> str:
+    """Escape HTML special characters for safe server-rendered or exported snippets."""
+    return html.escape(sanitize_text(value, max_length=2000), quote=True)
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe in-memory per-IP sliding-window rate limiter."""
+
+    def __init__(self, max_requests: int = 60, window_seconds: int = 60) -> None:
+        self.max_requests = max(1, max_requests)
+        self.window_seconds = max(1, window_seconds)
+        self._buckets: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow_request(self, client_key: str, now: float | None = None) -> tuple[bool, int]:
+        """Check whether the client is within its rate limit and return remaining quota."""
+        current_time = now if now is not None else time.monotonic()
+        cutoff = current_time - self.window_seconds
+        bucket = self._buckets[client_key]
+
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+
+        if len(bucket) >= self.max_requests:
+            return False, 0
+
+        bucket.append(current_time)
+        return True, max(0, self.max_requests - len(bucket))
+
+    def reset(self) -> None:
+        """Clear all tracked rate-limit buckets (primarily for test isolation)."""
+        self._buckets.clear()
+
+
+class SecurityMiddleware(BaseHTTPMiddleware):
+    """Attach OWASP security headers and enforce per-IP rate limits on /api routes."""
+
+    def __init__(self, app, rate_limiter: SlidingWindowRateLimiter) -> None:
+        super().__init__(app)
+        self.rate_limiter = rate_limiter
+
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """Apply rate limiting to API endpoints and inject security headers on responses."""
+        if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+            client_ip = request.client.host if request.client else "unknown"
+            allowed, remaining = self.rate_limiter.allow_request(client_ip)
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": "rate_limit_exceeded",
+                        "message": "Too many requests. Please wait a minute and retry.",
+                    },
+                    headers={"Retry-After": "60"},
+                )
+            response = await call_next(request)
+            response.headers["X-RateLimit-Remaining"] = str(remaining)
+        else:
+            response = await call_next(request)
+
+        self._apply_security_headers(response)
+        return response
+
+    @staticmethod
+    def _apply_security_headers(response: Response) -> None:
+        """Inject defensive HTTP headers without breaking static or Google Fonts assets."""
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "script-src 'self'; "
+            "img-src 'self' data:; "
+            "connect-src 'self';"
+        )

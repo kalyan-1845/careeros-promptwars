@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CareerOS — From Career Confusion to Career Clarity. An end-to-end student career operating system from discovery to internships." />
+  <title>CareerOS — From Career Confusion to Career Clarity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--cyan"></div>
+    <div class="ambient-orb ambient-orb--indigo"></div>
+    <div class="ambient-orb ambient-orb--emerald"></div>
+  </div>
+
+  <!-- Global Live Status Announcer for Screen Readers & Visual Toast -->
+  <div id="status-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Persistent Top Student Journey Header -->
+  <header class="journey-header">
+    <div class="container header-inner">
+      <div class="header-brand-row">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L20 6.5V17.5L12 22L4 17.5V6.5L12 2Z" stroke="currentColor" stroke-width="2" />
+              <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">CareerOS</h1>
+            <p class="brand-subtitle">From Career Confusion to Career Clarity</p>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <div id="api-health-pill" class="health-pill" title="Backend API status">
+            <span class="health-dot" aria-hidden="true"></span>
+            <span id="api-health-text">Checking API...</span>
+          </div>
+          <button type="button" id="btn-reset-demo" class="btn btn--ghost btn--sm">
+            Reset Demo
+          </button>
+        </div>
+      </div>
+
+      <!-- Student Journey Telemetry Bar -->
+      <div class="journey-telemetry" aria-label="Student journey progress summary">
+        <div class="telemetry-identity">
+          <div class="identity-item">
+            <span class="telemetry-label">Student</span>
+            <strong id="header-student-name" class="telemetry-value">Student Builder</strong>
+            <span id="header-student-year" class="telemetry-sub">3rd Year B.Tech</span>
+          </div>
+          <div class="identity-item">
+            <span class="telemetry-label">Active Track</span>
+            <span id="header-active-track" class="track-pill">AI / ML Engineer</span>
+          </div>
+        </div>
+
+        <div class="telemetry-metrics">
+          <!-- Readiness SVG Ring + Linear Bar -->
+          <div class="readiness-widget">
+            <div class="readiness-ring-wrap" aria-hidden="true">
+              <svg class="readiness-ring" width="54" height="54" viewBox="0 0 54 54">
+                <circle class="ring-track" cx="27" cy="27" r="22" />
+                <circle id="header-readiness-ring" class="ring-fill" cx="27" cy="27" r="22" />
+              </svg>
+              <span id="header-readiness-pct" class="ring-value">0%</span>
+            </div>
+            <div class="readiness-meta">
+              <span class="telemetry-label">Career Readiness</span>
+              <div class="readiness-bar-track" role="progressbar" aria-label="Career Readiness percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="header-readiness-progressbar">
+                <div id="header-readiness-bar" class="readiness-bar-fill"></div>
+              </div>
+              <span id="header-readiness-tier" class="telemetry-sub">Exploring Foundations</span>
+            </div>
+          </div>
+
+          <div class="metric-box">
+            <span class="telemetry-label">Skills Verified</span>
+            <strong id="header-skills-verified" class="metric-number">0</strong>
+            <span id="header-skills-total" class="telemetry-sub">0 total skills</span>
+          </div>
+
+          <div class="metric-box">
+            <span class="telemetry-label">Projects Shipped</span>
+            <strong id="header-projects-shipped" class="metric-number">0</strong>
+            <span id="header-tasks-done" class="telemetry-sub">0 roadmap tasks</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Persona Presets -->
+      <div class="persona-bar" role="group" aria-label="Quick student persona presets">
+        <span class="persona-label">Quick Personas:</span>
+        <button type="button" class="btn-persona" data-persona="confused_2nd_year">
+          Confused 2nd Year
+        </button>
+        <button type="button" class="btn-persona" data-persona="ai_builder">
+          AI Builder Aiming for Internships
+        </button>
+        <button type="button" class="btn-persona" data-persona="fullstack_final">
+          Full-Stack Final Year
+        </button>
+      </div>
+    </div>
+
+    <!-- 8-Stage Journey Navigation Tabs -->
+    <nav class="journey-nav" aria-label="CareerOS 8-Stage Journey">
+      <div class="container">
+        <div id="journey-tablist" class="tablist" role="tablist" aria-label="CareerOS Modules">
+          <button type="button" role="tab" id="tab-discover" class="tab-btn" aria-controls="panel-discover" aria-selected="true" tabindex="0" data-tab="discover">
+            <span class="tab-num">1</span> Discover
+          </button>
+          <button type="button" role="tab" id="tab-roadmap" class="tab-btn" aria-controls="panel-roadmap" aria-selected="false" tabindex="-1" data-tab="roadmap">
+            <span class="tab-num">2</span> Roadmap
+          </button>
+          <button type="button" role="tab" id="tab-learn" class="tab-btn" aria-controls="panel-learn" aria-selected="false" tabindex="-1" data-tab="learn">
+            <span class="tab-num">3</span> Learn &amp; Upskill
+          </button>
+          <button type="button" role="tab" id="tab-projects" class="tab-btn" aria-controls="panel-projects" aria-selected="false" tabindex="-1" data-tab="projects">
+            <span class="tab-num">4</span> Build &amp; Showcase
+          </button>
+          <button type="button" role="tab" id="tab-opportunities" class="tab-btn" aria-controls="panel-opportunities" aria-selected="false" tabindex="-1" data-tab="opportunities">
+            <span class="tab-num">5</span> Opportunities
+          </button>
+          <button type="button" role="tab" id="tab-identity" class="tab-btn" aria-controls="panel-identity" aria-selected="false" tabindex="-1" data-tab="identity">
+            <span class="tab-num">6</span> Identity &amp; Resume
+          </button>
+          <button type="button" role="tab" id="tab-jobs" class="tab-btn" aria-controls="panel-jobs" aria-selected="false" tabindex="-1" data-tab="jobs">
+            <span class="tab-num">7</span> Internships &amp; Jobs
+          </button>
+          <button type="button" role="tab" id="tab-agent" class="tab-btn" aria-controls="panel-agent" aria-selected="false" tabindex="-1" data-tab="agent">
+            <span class="tab-num">8</span> AI Career Agent
+          </button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Main Content Area -->
+  <main id="main-content" class="container main-shell" tabindex="-1">
+    <div id="global-error-banner" class="error-banner" role="alert" hidden>
+      <span id="global-error-text"></span>
+      <button type="button" id="btn-dismiss-error" class="btn btn--ghost btn--sm">Dismiss</button>
+    </div>
+
+    <!-- ============================================================
+         BLOCK 1: DISCOVER
+    ============================================================ -->
+    <section id="panel-discover" class="tab-panel" role="tabpanel" aria-labelledby="tab-discover">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 1 · Clarity Engine</span>
+          <h2 class="panel-title">Discover Your High-Fit Career Track</h2>
+          <p class="panel-desc">Turn scattered interests and confusion into ranked, data-backed tracks tailored to your weekly capacity.</p>
+        </div>
+      </div>
+
+      <div class="grid-two-col grid-discover">
+        <!-- Profiler Form -->
+        <article class="glass-card">
+          <h3 class="card-title">Student Career Profiler</h3>
+          <form id="discover-form" class="stack-form" novalidate>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="profile-name">Full Name</label>
+                <input id="profile-name" name="name" type="text" maxlength="80" required placeholder="e.g., Aarav Sharma" />
+              </div>
+              <div class="form-group">
+                <label for="profile-year">Year of Study</label>
+                <select id="profile-year" name="year_of_study">
+                  <option value="1st Year B.Tech">1st Year B.Tech</option>
+                  <option value="2nd Year B.Tech">2nd Year B.Tech</option>
+                  <option value="3rd Year B.Tech" selected>3rd Year B.Tech</option>
+                  <option value="4th Year B.Tech">4th Year B.Tech</option>
+                  <option value="Final Year / Graduate">Final Year / Graduate</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="profile-hours">Weekly Study Hours (2–60)</label>
+                <input id="profile-hours" name="weekly_hours" type="number" min="2" max="60" value="12" required />
+              </div>
+              <div class="form-group">
+                <label for="profile-timeline">Goal Timeline in Weeks (4–52)</label>
+                <input id="profile-timeline" name="goal_timeline_weeks" type="number" min="4" max="52" value="12" required />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="profile-interests">Interests (comma-separated)</label>
+              <input id="profile-interests" name="interests" type="text" placeholder="e.g., Generative AI, Backend APIs, Cloud" />
+              <div id="interest-quick-pills" class="quick-chip-row" aria-label="Suggested interests"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="profile-skills">Current Skills (comma-separated)</label>
+              <input id="profile-skills" name="current_skills" type="text" placeholder="e.g., Python, Git, SQL, React" />
+              <div id="skill-quick-pills" class="quick-chip-row" aria-label="Suggested skills"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="profile-confusion">What is causing career confusion right now?</label>
+              <textarea id="profile-confusion" name="career_confusion_note" rows="3" maxlength="500" placeholder="Share what overwhelms you or what role you are aiming for..."></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="btn-discover-submit" class="btn btn--primary">
+                <span class="btn-label">Analyze &amp; Recommend Tracks</span>
+              </button>
+            </div>
+          </form>
+        </article>
+
+        <!-- Recommendations & Track Explorer -->
+        <div class="stack-col">
+          <article id="discover-clarity-card" class="glass-card clarity-card" hidden>
+            <div class="clarity-header">
+              <span class="badge badge--cyan">Clarity Brief</span>
+              <span id="discover-recommended-pill" class="badge badge--emerald"></span>
+            </div>
+            <p id="discover-clarity-summary" class="clarity-text"></p>
+          </article>
+
+          <div id="discover-loading" class="loading-box" hidden aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Analyzing your profile against market tracks...</span>
+          </div>
+
+          <div id="discover-tracks-list" class="track-cards-stack" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 2: ROADMAP
+    ============================================================ -->
+    <section id="panel-roadmap" class="tab-panel" role="tabpanel" aria-labelledby="tab-roadmap" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 2 · Execution Plan</span>
+          <h2 class="panel-title">4-Phase Career Roadmap</h2>
+          <p class="panel-desc">Check off milestones as you ship deliverables. Every completed task updates your readiness and resume context.</p>
+        </div>
+        <button type="button" id="btn-refresh-roadmap" class="btn btn--secondary btn--sm">
+          Sync Roadmap
+        </button>
+      </div>
+
+      <div class="glass-card roadmap-overview">
+        <div class="roadmap-overview-top">
+          <div>
+            <span class="telemetry-label">Active Track Plan</span>
+            <h3 id="roadmap-track-title" class="card-title">Loading track...</h3>
+          </div>
+          <div class="roadmap-stats-pills">
+            <span id="roadmap-weeks-pill" class="badge badge--indigo">12 Weeks</span>
+            <span id="roadmap-percent-pill" class="badge badge--emerald">0% Done</span>
+          </div>
+        </div>
+        <div class="readiness-bar-track roadmap-bar" aria-hidden="true">
+          <div id="roadmap-progress-bar" class="readiness-bar-fill"></div>
+        </div>
+        <div class="next-action-spotlight">
+          <span class="badge badge--cyan">Next Best Action</span>
+          <p id="roadmap-next-action" class="next-action-text">Select or refresh a track to view your next highest-leverage milestone.</p>
+        </div>
+      </div>
+
+      <div id="roadmap-loading" class="loading-box" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Building your 4-phase milestone board...</span>
+      </div>
+
+      <div id="roadmap-phases-grid" class="phases-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 3: LEARN & UPSKILL
+    ============================================================ -->
+    <section id="panel-learn" class="tab-panel" role="tabpanel" aria-labelledby="tab-learn" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 3 · Skill Mastery</span>
+          <h2 class="panel-title">Learn &amp; Verify Core Skills</h2>
+          <p class="panel-desc">Inspect your skill gaps, study curated resources, and pass 3-question checks to unlock Verified Skill Badges.</p>
+        </div>
+      </div>
+
+      <div class="glass-card skill-gap-card">
+        <h3 class="card-title">Track Skill Gap Matrix</h3>
+        <div id="learn-skill-gaps" class="pill-cloud" aria-live="polite"></div>
+      </div>
+
+      <div id="learn-loading" class="loading-box" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading learning modules and verification checks...</span>
+      </div>
+
+      <div class="grid-two-col grid-learn">
+        <div id="learn-modules-list" class="stack-col" aria-live="polite"></div>
+
+        <article class="glass-card quiz-card" id="learn-quiz-panel">
+          <div class="quiz-header">
+            <span class="badge badge--indigo">Skill Verification Quiz</span>
+            <h3 id="quiz-skill-heading" class="card-title">Select a module to start verification</h3>
+          </div>
+          <form id="learn-quiz-form" class="stack-form" hidden>
+            <div id="quiz-questions-container" class="stack-col"></div>
+            <div class="form-actions">
+              <button type="submit" id="btn-submit-quiz" class="btn btn--primary">
+                Verify Skill &amp; Unlock Badge
+              </button>
+            </div>
+          </form>
+          <div id="quiz-result-box" class="quiz-result" hidden aria-live="polite"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 4: BUILD & SHOWCASE
+    ============================================================ -->
+    <section id="panel-projects" class="tab-panel" role="tabpanel" aria-labelledby="tab-projects" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 4 · Proof of Work</span>
+          <h2 class="panel-title">Build &amp; Showcase Capstones</h2>
+          <p class="panel-desc">Ship high-signal projects matched to your active track. Marking a project shipped automatically syncs its bullet to your ATS Resume.</p>
+        </div>
+        <button type="button" id="btn-goto-resume-from-projects" class="btn btn--secondary btn--sm">
+          Open Block 6 Resume
+        </button>
+      </div>
+
+      <div id="projects-loading" class="loading-box" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Fetching role-matched capstone blueprints...</span>
+      </div>
+
+      <div id="projects-grid" class="cards-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 5: OPPORTUNITIES
+    ============================================================ -->
+    <section id="panel-opportunities" class="tab-panel" role="tabpanel" aria-labelledby="tab-opportunities" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 5 · External Momentum</span>
+          <h2 class="panel-title">Fit-Scored Opportunities</h2>
+          <p class="panel-desc">Hackathons, fellowships, and open-source programs ranked by your live skill match.</p>
+        </div>
+        <button type="button" id="btn-refresh-opportunities" class="btn btn--secondary btn--sm">
+          Recalculate Fit
+        </button>
+      </div>
+
+      <div id="opportunities-filter-bar" class="filter-bar" role="group" aria-label="Filter opportunities by category"></div>
+
+      <div id="opportunities-loading" class="loading-box" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Scoring hackathons, fellowships, and open-source fits...</span>
+      </div>
+
+      <div id="opportunities-grid" class="cards-grid" aria-live="polite"></div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 6: IDENTITY & RESUME
+    ============================================================ -->
+    <section id="panel-identity" class="tab-panel" role="tabpanel" aria-labelledby="tab-identity" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 6 · Professional Identity</span>
+          <h2 class="panel-title">Live ATS Resume &amp; Bullet Optimizer</h2>
+          <p class="panel-desc">Auto-assembled from your verified skills and shipped projects. Audit bullets for impact metrics and export instantly.</p>
+        </div>
+        <div class="header-actions-group">
+          <button type="button" id="btn-export-md" class="btn btn--secondary btn--sm">Download .md</button>
+          <button type="button" id="btn-export-html" class="btn btn--primary btn--sm">Download .html</button>
+        </div>
+      </div>
+
+      <div class="grid-two-col">
+        <!-- Left: Bullet Editor + ATS Critique -->
+        <div class="stack-col">
+          <article class="glass-card">
+            <h3 class="card-title">Resume Impact Bullets</h3>
+            <p class="card-sub">Shipped projects from Block 4 appear here automatically. Add or edit bullets, then run ATS critique.</p>
+
+            <form id="add-bullet-form" class="inline-add-form">
+              <div class="form-group flex-grow">
+                <label for="new-bullet-input">Add a custom project or experience bullet</label>
+                <input id="new-bullet-input" type="text" maxlength="320" placeholder="e.g., Built a FastAPI service handling 500 req/min with Redis caching" />
+              </div>
+              <button type="submit" class="btn btn--secondary">Add Bullet</button>
+            </form>
+
+            <ul id="resume-bullets-editor-list" class="bullet-editor-list" aria-label="Your resume bullets"></ul>
+
+            <div class="form-actions">
+              <button type="button" id="btn-run-ats" class="btn btn--primary">
+                Run ATS Critique &amp; Rewrite
+              </button>
+            </div>
+          </article>
+
+          <div id="ats-loading" class="loading-box" hidden aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Auditing resume keywords, headline, and impact bullets...</span>
+          </div>
+
+          <article id="ats-results-card" class="glass-card" hidden aria-live="polite">
+            <div class="ats-score-row">
+              <div>
+                <span class="telemetry-label">ATS Readiness Score</span>
+                <strong id="ats-score-value" class="ats-score-big">0/100</strong>
+              </div>
+              <div class="readiness-bar-track ats-bar">
+                <div id="ats-score-bar" class="readiness-bar-fill"></div>
+              </div>
+            </div>
+
+            <div class="identity-copy-block">
+              <div class="copy-block-head">
+                <span class="badge badge--cyan">LinkedIn Headline</span>
+                <button type="button" id="btn-copy-headline" class="btn btn--ghost btn--sm">Copy</button>
+              </div>
+              <p id="ats-linkedin-headline" class="highlight-copy"></p>
+            </div>
+
+            <div class="identity-copy-block">
+              <div class="copy-block-head">
+                <span class="badge badge--indigo">30-Second Elevator Pitch</span>
+                <button type="button" id="btn-copy-pitch" class="btn btn--ghost btn--sm">Copy</button>
+              </div>
+              <p id="ats-elevator-pitch" class="highlight-copy"></p>
+            </div>
+
+            <div class="identity-copy-block">
+              <span class="badge badge--amber">Missing Track Keywords (click to add to skills)</span>
+              <div id="ats-missing-keywords" class="pill-cloud"></div>
+            </div>
+
+            <div class="identity-copy-block">
+              <h4 class="sub-heading">Bullet Rewrites</h4>
+              <div id="ats-bullet-reviews" class="stack-col"></div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Right: Live Resume Sheet Preview -->
+        <article class="glass-card resume-preview-card" aria-label="Live ATS Resume Preview">
+          <div class="resume-sheet" id="resume-preview-sheet">
+            <div class="resume-sheet-header">
+              <h3 id="resume-preview-name" class="resume-name">Student Builder</h3>
+              <p id="resume-preview-meta" class="resume-meta"></p>
+              <p id="resume-preview-headline" class="resume-headline" hidden></p>
+            </div>
+
+            <div class="resume-section">
+              <h4>Core &amp; Verified Skills</h4>
+              <div id="resume-preview-skills" class="pill-cloud"></div>
+            </div>
+
+            <div class="resume-section">
+              <h4>Shipped Projects &amp; Impact</h4>
+              <ul id="resume-preview-projects" class="resume-list"></ul>
+            </div>
+
+            <div class="resume-section">
+              <h4>Experience &amp; Proof Bullets</h4>
+              <ul id="resume-preview-bullets" class="resume-list"></ul>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 7: INTERNSHIPS & JOBS
+    ============================================================ -->
+    <section id="panel-jobs" class="tab-panel" role="tabpanel" aria-labelledby="tab-jobs" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 7 · Launch &amp; Offers</span>
+          <h2 class="panel-title">Internships, Mock Interviews &amp; Cold Outreach</h2>
+          <p class="panel-desc">Audit your hiring readiness, practice track-specific interviews with rubric scoring, and send personalized outreach.</p>
+        </div>
+      </div>
+
+      <!-- Readiness Breakdown -->
+      <article class="glass-card readiness-breakdown-card">
+        <h3 class="card-title">Hiring Readiness Breakdown</h3>
+        <div id="jobs-readiness-breakdown" class="breakdown-grid"></div>
+      </article>
+
+      <div id="jobs-loading" class="loading-box" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading interview rubric questions and outreach templates...</span>
+      </div>
+
+      <div class="grid-two-col">
+        <!-- Mock Interview Simulator -->
+        <article class="glass-card">
+          <h3 class="card-title">AI Mock Interview Simulator</h3>
+          <div class="form-group">
+            <label for="interview-question-select">Select Interview Prompt</label>
+            <select id="interview-question-select"></select>
+          </div>
+
+          <div class="prompt-preview-box">
+            <span id="interview-question-category" class="badge badge--indigo">Technical</span>
+            <p id="interview-question-prompt" class="prompt-text"></p>
+            <div id="interview-focus-keywords" class="pill-cloud"></div>
+          </div>
+
+          <form id="interview-form" class="stack-form">
+            <div class="form-group">
+              <label for="interview-answer">Your STAR / Technical Answer</label>
+              <textarea id="interview-answer" rows="5" minlength="5" maxlength="1500" required placeholder="Explain the problem, architecture/decisions you owned, and measurable outcome..."></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" id="btn-eval-interview" class="btn btn--primary">
+                Grade My Answer
+              </button>
+            </div>
+          </form>
+
+          <div id="interview-eval-loading" class="loading-box" hidden aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Evaluating answer against hiring rubric...</span>
+          </div>
+
+          <div id="interview-eval-result" class="eval-result-box" hidden aria-live="polite"></div>
+        </article>
+
+        <!-- Tailored Cold Outreach Generator -->
+        <article class="glass-card" id="outreach-section">
+          <div class="card-head-between">
+            <div>
+              <h3 class="card-title">Tailored Cold Outreach</h3>
+              <p class="card-sub">Automatically personalized with your name, track, top skills, and shipped proof.</p>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="outreach-recipient">Recipient / Hiring Manager Name</label>
+              <input id="outreach-recipient" type="text" value="Hiring Team" maxlength="60" />
+            </div>
+            <div class="form-group">
+              <label for="outreach-company">Target Company / Startup</label>
+              <input id="outreach-company" type="text" value="Acme AI Labs" maxlength="60" />
+            </div>
+          </div>
+
+          <div id="outreach-templates-list" class="stack-col"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         BLOCK 8: AI CAREER AGENT
+    ============================================================ -->
+    <section id="panel-agent" class="tab-panel" role="tabpanel" aria-labelledby="tab-agent" hidden>
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Block 8 · Connected Intelligence</span>
+          <h2 class="panel-title">AI Career Agent Command Center</h2>
+          <p class="panel-desc">Aware of your active track, verified skills, completed tasks, shipped projects, and saved opportunities. Click suggested actions to mutate your workspace directly.</p>
+        </div>
+      </div>
+
+      <div class="glass-card agent-context-strip" aria-label="Live context synced to AI Career Agent">
+        <span class="badge badge--cyan">Live Context Synced</span>
+        <span id="agent-ctx-track" class="ctx-item">Track: —</span>
+        <span id="agent-ctx-skills" class="ctx-item">Skills: 0</span>
+        <span id="agent-ctx-tasks" class="ctx-item">Tasks Done: 0</span>
+        <span id="agent-ctx-projects" class="ctx-item">Shipped: 0</span>
+        <span id="agent-ctx-opps" class="ctx-item">Saved Opps: 0</span>
+      </div>
+
+      <article class="glass-card agent-chat-card">
+        <div class="quick-prompts-row" aria-label="Suggested questions for AI Career Agent">
+          <button type="button" class="btn-chip agent-quick-prompt" data-prompt="What should I focus on this week to boost my readiness?">
+            What should I do this week?
+          </button>
+          <button type="button" class="btn-chip agent-quick-prompt" data-prompt="Critique my current internship readiness and missing skills.">
+            Critique my readiness
+          </button>
+          <button type="button" class="btn-chip agent-quick-prompt" data-prompt="Which project should I ship next for my resume?">
+            Recommend next project
+          </button>
+          <button type="button" class="btn-chip agent-quick-prompt" data-prompt="Help me draft cold outreach using my current projects.">
+            Draft outreach plan
+          </button>
+        </div>
+
+        <div id="agent-messages-log" class="agent-log" role="log" aria-live="polite" aria-label="AI Career Agent conversation"></div>
+
+        <div id="agent-loading" class="loading-box" hidden aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>CareerOS Agent is reasoning over your journey state...</span>
+        </div>
+
+        <form id="agent-chat-form" class="agent-input-form">
+          <div class="form-group flex-grow">
+            <label for="agent-message-input" class="sr-only">Ask your AI Career Agent</label>
+            <input id="agent-message-input" type="text" minlength="2" maxlength="1000" required placeholder="Ask anything about your track, skills, projects, resume, or next steps..." />
+          </div>
+          <button type="submit" id="btn-agent-send" class="btn btn--primary">Send</button>
+        </form>
+      </article>
+    </section>
+  </main>
+
+  <!-- Persistent Quick-Ask Agent Footer Bar -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <form id="quick-ask-form" class="quick-ask-bar" aria-label="Persistent Quick-Ask AI Career Agent">
+        <span class="badge badge--cyan">Quick Agent</span>
+        <label for="quick-ask-input" class="sr-only">Quick ask AI Career Agent from any screen</label>
+        <input id="quick-ask-input" type="text" minlength="2" maxlength="1000" placeholder="Ask CareerOS Agent from anywhere (e.g., 'What skill should I learn next?')..." />
+        <button type="submit" id="btn-quick-ask" class="btn btn--primary btn--sm">Ask Agent</button>
+      </form>
+      <p class="footer-note">
+        CareerOS · End-to-End Student Career Operating System · State saved locally in browser
+      </p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
