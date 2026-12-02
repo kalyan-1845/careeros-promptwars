@@ -37,8 +37,8 @@ def _mount_static_ui(application: FastAPI) -> None:
     application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     index_file = static_dir / "index.html"
 
-    @application.get("/", include_in_schema=False)
-    async def serve_index():
+    @application.get("/", include_in_schema=False, response_model=None)
+    async def serve_index() -> FileResponse | JSONResponse:
         """Serve the CareerOS SPA entrypoint or fallback status JSON."""
         if index_file.is_file():
             return FileResponse(str(index_file))

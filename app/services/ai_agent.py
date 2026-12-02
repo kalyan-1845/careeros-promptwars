@@ -34,6 +34,7 @@ class CareerAgentService:
     """Orchestrates live Gemini career coaching with caching, retries, and offline fallback."""
 
     def __init__(self, ttl_seconds: float = 300.0, max_cache_entries: int = 128) -> None:
+        """Initialize bounded LRU TTL cache for CareerOS AI Agent responses."""
         self._ttl_seconds = ttl_seconds
         self._max_cache_entries = max(1, max_cache_entries)
         self._cache: OrderedDict[str, tuple[float, AgentChatResponse]] = OrderedDict()
@@ -287,6 +288,37 @@ class CareerAgentService:
             AgentAction(action_type="generate_outreach", label="Copy Outreach DM", payload=dm),
         ]
 
+    @staticmethod
+    def _build_default_priority_reply(
+        req: AgentChatRequest,
+        readiness: int,
+        meta: dict[str, Any],
+        missing: list[str],
+        next_proj: str,
+    ) -> tuple[str, list[AgentAction]]:
+        """Build default roadmap-anchored guidance when no specialized intent matched."""
+        done_ids = list(req.completed_task_ids)
+        if not done_ids and req.completed_tasks > 0:
+            done_ids = [t["task_id"] for t in ROADMAP_TASKS[req.track_id][: req.completed_tasks]]
+        roadmap = build_roadmap(
+            RoadmapRequest(
+                track_id=req.track_id,
+                current_skills=req.current_skills,
+                completed_task_ids=done_ids,
+            )
+        )
+        focus_skill = missing[0] if missing else meta["core_skills"][0]
+        reply = (
+            f"{req.student_name}, your {meta['title']} evidence readiness is {readiness}/100 "
+            f"({len(req.current_skills)} self-reported, {len(req.verified_skills)} quiz-verified, "
+            f"{len(req.github_proven_skills)} GitHub-proven skills, {req.completed_tasks} tasks done, "
+            f"{len(req.shipped_projects)} project(s) shipped). Next priority: {roadmap.next_best_action}"
+        )
+        actions = [AgentAction(action_type="recommend_project", label="Target Next Capstone", payload=next_proj)]
+        if missing:
+            actions.insert(0, AgentAction(action_type="add_skill", label=f"Track {focus_skill}", payload=focus_skill))
+        return reply, actions
+
     def _resolve_intent_response(
         self,
         req: AgentChatRequest,
@@ -325,27 +357,7 @@ class CareerAgentService:
                 AgentAction(action_type="recommend_project", label=f"Pick {next_proj[:28]}", payload=next_proj),
                 AgentAction(action_type="navigate_tab", label="Open Projects Lab", payload="projects"),
             ]
-        done_ids = list(req.completed_task_ids)
-        if not done_ids and req.completed_tasks > 0:
-            done_ids = [t["task_id"] for t in ROADMAP_TASKS[req.track_id][: req.completed_tasks]]
-        roadmap = build_roadmap(
-            RoadmapRequest(
-                track_id=req.track_id,
-                current_skills=req.current_skills,
-                completed_task_ids=done_ids,
-            )
-        )
-        focus_skill = missing[0] if missing else meta["core_skills"][0]
-        reply = (
-            f"{req.student_name}, your {meta['title']} evidence readiness is {readiness}/100 "
-            f"({len(req.current_skills)} self-reported, {len(req.verified_skills)} quiz-verified, "
-            f"{len(req.github_proven_skills)} GitHub-proven skills, {req.completed_tasks} tasks done, "
-            f"{len(req.shipped_projects)} project(s) shipped). Next priority: {roadmap.next_best_action}"
-        )
-        actions = [AgentAction(action_type="recommend_project", label="Target Next Capstone", payload=next_proj)]
-        if missing:
-            actions.insert(0, AgentAction(action_type="add_skill", label=f"Track {focus_skill}", payload=focus_skill))
-        return reply, actions
+        return self._build_default_priority_reply(req, readiness, meta, missing, next_proj)
 
 
 career_agent_service = CareerAgentService()

@@ -78,6 +78,7 @@ class SlidingWindowRateLimiter:
     """Thread-safe in-memory per-IP sliding-window rate limiter."""
 
     def __init__(self, max_requests: int = 60, window_seconds: int = 60) -> None:
+        """Initialize sliding-window bucket configuration."""
         self.max_requests = max(1, max_requests)
         self.window_seconds = max(1, window_seconds)
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
@@ -106,6 +107,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
     """Attach OWASP security headers and enforce per-IP rate limits on /api routes."""
 
     def __init__(self, app, rate_limiter: SlidingWindowRateLimiter) -> None:
+        """Configure middleware with an injected rate limiter."""
         super().__init__(app)
         self.rate_limiter = rate_limiter
 
@@ -127,6 +129,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             response.headers["X-RateLimit-Remaining"] = str(remaining)
         else:
             response = await call_next(request)
+            if request.url.path.startswith("/static/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=300")
 
         self._apply_security_headers(response)
         return response

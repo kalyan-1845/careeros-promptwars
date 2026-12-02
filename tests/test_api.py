@@ -420,3 +420,78 @@ def test_agent_exposes_evidence_breakdown_and_rejects_unsigned_claims(
     assert v_data["evidence_breakdown"]["project_github_proof"] > 12
     assert v_data["readiness_score"] == sum(v_data["evidence_breakdown"].values())
 
+
+def test_agent_gemini_live_mock_and_malformed_json_recovery(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Gemini live path parses valid JSON actions and recovers cleanly from invalid JSON."""
+    from app.core.config import get_settings
+    from app.services.ai_agent import CareerAgentService
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-ephemeral-key")
+    get_settings.cache_clear()
+
+    async def fake_gemini_live(self, req, readiness, cfg):
+        return self._parse_gemini_response(
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": (
+                                        '{"reply": "Focus on FastAPI tests next.", '
+                                        '"suggested_actions": [{"action_type": "navigate_tab", '
+                                        '"label": "Open Roadmap", "payload": "roadmap"}]}'
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+            req,
+            readiness,
+        )
+
+    monkeypatch.setattr(CareerAgentService, "_call_gemini_with_retry", fake_gemini_live)
+    live_resp = client.post(
+        "/api/agent/chat",
+        json={"message": "What next?", "track_id": "ai_ml_engineer"},
+    )
+    assert live_resp.status_code == 200
+    assert live_resp.json()["mode"] == "gemini_live"
+    assert live_resp.json()["suggested_actions"][0]["payload"] == "roadmap"
+
+    async def fake_gemini_broken(self, req, readiness, cfg):
+        return self._parse_gemini_response({"candidates": [{"content": {"parts": [{"text": "{bad-json"}]}}]}, req, readiness)
+
+    monkeypatch.setattr(CareerAgentService, "_call_gemini_with_retry", fake_gemini_broken)
+    fallback_resp = client.post(
+        "/api/agent/chat",
+        json={"message": "Different question after malformed LLM output", "track_id": "ai_ml_engineer"},
+    )
+    assert fallback_resp.status_code == 200
+    assert fallback_resp.json()["mode"] == "deterministic_fallback"
+
+
+def test_static_assets_and_config_fallbacks(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify static CSS/JS serve cleanly with Cache-Control and invalid env vars use safe defaults."""
+    from app.core.config import get_settings
+
+    css_resp = client.get("/static/styles.css")
+    js_resp = client.get("/static/app.js")
+    assert css_resp.status_code == 200
+    assert js_resp.status_code == 200
+    assert "max-age=300" in css_resp.headers.get("Cache-Control", "")
+    assert css_resp.headers.get("X-Content-Type-Options") == "nosniff"
+
+    monkeypatch.setenv("PORT", "invalid_port")
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "-10")
+    get_settings.cache_clear()
+    settings = get_settings()
+    assert settings.port == 8080
+    assert settings.rate_limit_per_minute == 60
+

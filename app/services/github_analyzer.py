@@ -44,6 +44,7 @@ class GitHubAnalyzerService:
     """Fetches public GitHub repositories and converts real code activity into Proof-of-Work."""
 
     def __init__(self, ttl_seconds: float = 300.0, max_entries: int = 64) -> None:
+        """Initialize bounded LRU TTL cache for GitHub repository audits."""
         self._ttl_seconds = ttl_seconds
         self._max_entries = max(1, max_entries)
         self._cache: OrderedDict[str, tuple[float, GitHubAnalyzeResponse]] = OrderedDict()
