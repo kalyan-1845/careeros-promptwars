@@ -32,7 +32,7 @@ Instead of isolated calculators or one-off chatbots, CareerOS treats a student's
 ### Hybrid Google Gemini 2.5 Flash & Deterministic Fallback Architecture
 Reliability under hackathon/production load and rate limits is a first-class design requirement:
 
-1. **Primary Intelligent Mode (`gemini_live`)**: When `GEMINI_API_KEY` is configured, the AI Career Agent sends a structured, sanitized summary of the Student Career State Graph to **Google Gemini (`gemini-2.5-flash`)** over `httpx` with strict timeouts (`12s`), returning state-aware guidance plus structured `suggested_actions` (`switch_track`, `navigate_tab`, `add_skill`, `recommend_project`, `generate_outreach`).
+1. **Primary Intelligent Mode (`gemini_live`)**: When `GEMINI_API_KEY` is configured, the AI Career Agent sends a structured, sanitized summary of the Student Career State Graph to **Google Gemini (`gemini-2.5-flash`)** over `httpx` with strict timeouts (`10s`, configured via `Settings.request_timeout_seconds`), returning state-aware guidance plus structured `suggested_actions` (`switch_track`, `navigate_tab`, `add_skill`, `recommend_project`, `generate_outreach`).
 2. **In-Memory TTL/Keyed Response Cache (`cached`)**: Identical `(track_id, skills, completed_tasks, shipped_projects, message)` queries are served from cache to eliminate redundant LLM calls and improve latency.
 3. **Deterministic Career Intelligence Fallback (`deterministic_fallback`)**: If `GEMINI_API_KEY` is omitted, a network error occurs, or Gemini returns a rate-limit (`429`) / transient `5xx` error, CareerOS seamlessly falls back to a deterministic, rubric- and catalog-driven career reasoning engine — ensuring **zero downtime, zero broken demos, and predictable offline/CI testability**.
 

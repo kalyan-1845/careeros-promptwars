@@ -272,7 +272,11 @@ def _review_single_bullet(bullet: str, track_skills: list[str]) -> AtsBulletRewr
     cleaned_body = bullet.strip().rstrip(".")
     if not has_verb:
         cleaned_body = f"Engineered {cleaned_body[0].lower() + cleaned_body[1:] if cleaned_body else 'feature'}"
-    improved = cleaned_body if has_metric else f"{cleaned_body} using {core_hint}, cutting latency by 32% across 500+ test requests."
+    improved = (
+        cleaned_body
+        if has_metric
+        else f"{cleaned_body} using {core_hint} (add your measured result, e.g., [X% latency reduction / N users served])"
+    )
     if not improved.endswith("."):
         improved += "."
     return AtsBulletRewrite(original=bullet, improved=improved, score=min(100, score), issue=issue_text)

@@ -291,3 +291,34 @@ def test_jd_match_xray_and_seven_day_sprint(client: TestClient) -> None:
     assert len(payload["seven_day_sprint"]) == 4
     assert len(payload["tailored_bullets"]) == 2
 
+
+def test_frontend_serving_and_dockerfile_packaging(client: TestClient) -> None:
+    """Verify SPA HTML renders cleanly on / and Dockerfile copies both app and static."""
+    from pathlib import Path
+
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert "CareerOS" in root_resp.text
+
+    dockerfile_text = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY app ./app" in dockerfile_text
+    assert "COPY static ./static" in dockerfile_text
+
+
+def test_ats_bullet_rewrite_does_not_fabricate_metrics(client: TestClient) -> None:
+    """Ensure unquantified bullets ask for real metrics instead of inventing fake percentages."""
+    resp = client.post(
+        "/api/identity/ats",
+        json={
+            "track_id": "ai_ml_engineer",
+            "student_name": "Kalyan",
+            "skills": ["Python"],
+            "shipped_projects": [],
+            "bullets": ["Built a Python script"],
+        },
+    )
+    assert resp.status_code == 200
+    improved = resp.json()["bullet_reviews"][0]["improved"]
+    assert "add your measured result" in improved
+    assert "32%" not in improved
+

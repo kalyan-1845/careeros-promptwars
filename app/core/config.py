@@ -19,7 +19,7 @@ class Settings:
     gemini_model: str
     rate_limit_per_minute: int
     allowed_origins: tuple[str, ...]
-    request_timeout_seconds: float = 12.0
+    request_timeout_seconds: float = 10.0
 
 
 def _parse_int(env_key: str, default: int) -> int:

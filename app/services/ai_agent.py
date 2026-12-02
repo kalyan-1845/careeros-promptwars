@@ -105,7 +105,7 @@ class CareerAgentService:
 
         for attempt in range(3):
             try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
+                async with httpx.AsyncClient(timeout=cfg.request_timeout_seconds) as client:
                     resp = await client.post(url, headers=headers, json=body)
                 if resp.status_code == 200:
                     return self._parse_gemini_response(resp.json(), req, readiness)

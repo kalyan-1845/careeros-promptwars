@@ -11,8 +11,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
-# Copy application source
+# Copy application source and frontend static assets
 COPY app ./app
+COPY static ./static
 
 # Create non-root user for Cloud Run container hardening
 RUN groupadd --gid 10001 appgroup && \
