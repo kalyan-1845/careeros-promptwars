@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.core.config import get_settings
 from app.main import app, create_app
 from app.services.ai_agent import career_agent_service
+from app.services.github_analyzer import github_analyzer_service
 
 
 @pytest.fixture(autouse=True)
@@ -15,10 +16,12 @@ def reset_runtime_state(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None
     monkeypatch.setenv("GEMINI_API_KEY", "")
     get_settings.cache_clear()
     career_agent_service.clear_cache()
+    github_analyzer_service.clear_cache()
     if hasattr(app.state, "rate_limiter"):
         app.state.rate_limiter.reset()
     yield
     career_agent_service.clear_cache()
+    github_analyzer_service.clear_cache()
     if hasattr(app.state, "rate_limiter"):
         app.state.rate_limiter.reset()
     get_settings.cache_clear()

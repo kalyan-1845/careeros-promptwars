@@ -226,3 +226,70 @@ class AgentChatResponse(BaseModel):
     mode: Literal["gemini_live", "deterministic_fallback", "cached"]
     readiness_score: int
     suggested_actions: list[AgentAction]
+
+
+class GitHubAnalyzeRequest(BaseModel):
+    """Input for live GitHub Proof-of-Work analyzer (Block 4/6)."""
+
+    username: str = Field(..., min_length=1, max_length=39, pattern=r"^[A-Za-z0-9-]+$")
+    track_id: CareerTrackId = "ai_ml_engineer"
+
+
+class GitHubRepoSummary(BaseModel):
+    """Verified public GitHub repository summary ready for resume import."""
+
+    name: str
+    description: str
+    language: str
+    stars: int
+    url: str
+    resume_bullet: str
+
+
+class GitHubAnalyzeResponse(BaseModel):
+    """Live GitHub Proof-of-Work audit output."""
+
+    username: str
+    mode: Literal["github_live", "cached", "offline_fallback"]
+    proof_of_work_score: int
+    detected_skills: list[str]
+    total_stars: int
+    public_repo_count: int
+    repos: list[GitHubRepoSummary]
+    recommendation: str
+
+
+class JdMatchRequest(BaseModel):
+    """Input for Job Description X-Ray & 7-Day Sprint generator (Block 7)."""
+
+    track_id: CareerTrackId = "ai_ml_engineer"
+    jd_text: str = Field(..., min_length=20, max_length=4000)
+    current_skills: list[str] = Field(default_factory=list, max_length=30)
+    shipped_projects: list[str] = Field(default_factory=list, max_length=15)
+
+    @field_validator("jd_text")
+    @classmethod
+    def _clean_jd(cls, value: str) -> str:
+        """Sanitize pasted job description text."""
+        return sanitize_text(value, max_length=4000)
+
+
+class JdSprintDay(BaseModel):
+    """Focused sprint step to close missing JD skill gaps."""
+
+    window: str
+    focus_skill: str
+    action_plan: str
+
+
+class JdMatchResponse(BaseModel):
+    """Job Description skill-gap X-Ray and sprint recommendations."""
+
+    match_score: int
+    detected_role: str
+    matched_keywords: list[str]
+    missing_keywords: list[str]
+    tailored_bullets: list[str]
+    seven_day_sprint: list[JdSprintDay]
+    tailored_outreach: str
+

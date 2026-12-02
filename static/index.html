@@ -153,6 +153,15 @@
       <button type="button" id="btn-dismiss-error" class="btn btn--ghost btn--sm">Dismiss</button>
     </div>
 
+    <!-- Connected 8-Node CareerOS Ecosystem Map -->
+    <section class="ecosystem-strip glass-card" aria-label="Connected CareerOS 8-block student state graph">
+      <div class="ecosystem-head">
+        <span class="badge badge--cyan">Connected CareerOS State Graph</span>
+        <span id="ecosystem-sync-summary" class="ecosystem-summary">All 8 blocks share live student state</span>
+      </div>
+      <div id="ecosystem-graph-nodes" class="ecosystem-nodes"></div>
+    </section>
+
     <!-- ============================================================
          BLOCK 1: DISCOVER
     ============================================================ -->
@@ -349,6 +358,29 @@
         <span>Fetching role-matched capstone blueprints...</span>
       </div>
 
+      <!-- Live GitHub Proof-of-Work Analyzer -->
+      <article class="glass-card github-proof-card">
+        <div class="card-head-between">
+          <div>
+            <span class="badge badge--emerald">Live Proof-of-Work Verification</span>
+            <h3 class="card-title">GitHub Portfolio &amp; Skill Importer</h3>
+            <p class="card-sub">Fetch your real public GitHub repositories, detect engineering skills, and import verified projects straight into your Block 6 ATS Resume.</p>
+          </div>
+        </div>
+        <form id="github-analyze-form" class="inline-add-form">
+          <div class="form-group flex-grow">
+            <label for="github-username-input">GitHub Username</label>
+            <input id="github-username-input" type="text" maxlength="39" pattern="[A-Za-z0-9-]+" required placeholder="e.g., kalyan-1845" />
+          </div>
+          <button type="submit" id="btn-analyze-github" class="btn btn--primary">Verify GitHub Proof</button>
+        </form>
+        <div id="github-loading" class="loading-box" hidden aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Inspecting public repositories and tech stack...</span>
+        </div>
+        <div id="github-results-box" class="github-results-box" hidden aria-live="polite"></div>
+      </article>
+
       <div id="projects-grid" class="cards-grid" aria-live="polite"></div>
     </section>
 
@@ -505,6 +537,32 @@
       <article class="glass-card readiness-breakdown-card">
         <h3 class="card-title">Hiring Readiness Breakdown</h3>
         <div id="jobs-readiness-breakdown" class="breakdown-grid"></div>
+      </article>
+
+      <!-- Job Description X-Ray & 7-Day Sprint -->
+      <article class="glass-card jd-xray-card">
+        <div class="card-head-between">
+          <div>
+            <span class="badge badge--cyan">Live Gap X-Ray</span>
+            <h3 class="card-title">Job Description Matcher &amp; 7-Day Sprint</h3>
+            <p class="card-sub">Paste any real internship or job description to extract missing keywords, tailor ATS bullets, and generate a 7-day plan.</p>
+          </div>
+          <button type="button" id="btn-sample-jd" class="btn btn--secondary btn--sm">Load Sample JD</button>
+        </div>
+        <form id="jd-match-form" class="stack-form">
+          <div class="form-group">
+            <label for="jd-xray-input">Paste Target Job / Internship Description</label>
+            <textarea id="jd-xray-input" rows="4" minlength="20" maxlength="4000" required placeholder="Paste responsibilities and required skills (e.g., Python, FastAPI, Docker, Cloud Run, LLMs, pytest)..."></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="submit" id="btn-run-jd-match" class="btn btn--primary">Run JD X-Ray</button>
+          </div>
+        </form>
+        <div id="jd-match-loading" class="loading-box" hidden aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Scanning JD keywords and generating 7-day sprint...</span>
+        </div>
+        <div id="jd-match-results" class="jd-results-box" hidden aria-live="polite"></div>
       </article>
 
       <div id="jobs-loading" class="loading-box" hidden aria-live="polite">

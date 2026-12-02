@@ -478,6 +478,7 @@
     // Block 7 Readiness Breakdown & Outreach
     renderJobsBreakdown(breakdown);
     renderOutreachTemplates();
+    renderEcosystemGraph();
 
     // Block 8 Agent Context Strip
     document.getElementById("agent-ctx-track").textContent = `Track: ${getTrackTitle(
@@ -490,6 +491,7 @@
       getSavedOpportunityIds().length
     }`;
 
+    renderEcosystemGraph();
     saveState();
   }
 
@@ -514,6 +516,7 @@
       }
     });
 
+    renderEcosystemGraph();
     saveState();
   }
 
@@ -2156,6 +2159,211 @@
     document.querySelectorAll(".agent-quick-prompt").forEach((btn) => {
       btn.addEventListener("click", () => sendAgentMessage(btn.dataset.prompt, false));
     });
+
+    const githubForm = document.getElementById("github-analyze-form");
+    if (githubForm) {
+      githubForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runGitHubAnalysis();
+      });
+    }
+
+    const jdForm = document.getElementById("jd-match-form");
+    if (jdForm) {
+      jdForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runJdMatch();
+      });
+    }
+
+    const sampleJdBtn = document.getElementById("btn-sample-jd");
+    if (sampleJdBtn) {
+      sampleJdBtn.addEventListener("click", () => {
+        const jdInput = document.getElementById("jd-xray-input");
+        if (jdInput) {
+          jdInput.value =
+            "AI & Cloud Engineering Intern\nBuild Python FastAPI microservices integrated with LLMs, Gemini, and RAG pipelines. Package services in Docker, deploy on Google Cloud Run, write pytest unit tests, and collaborate using Git & CI/CD.";
+        }
+      });
+    }
+  }
+
+  // ========================================================================
+  // Connected 8-Node Ecosystem Graph, Live GitHub Proof & JD X-Ray
+  // ========================================================================
+  function renderEcosystemGraph() {
+    const container = document.getElementById("ecosystem-graph-nodes");
+    if (!container) return;
+    container.textContent = "";
+
+    const nodes = [
+      { id: "discover", label: "1. Discover", done: Boolean(state.discoverResponse) || state.currentSkills.length > 0 },
+      { id: "roadmap", label: "2. Roadmap", done: state.completedTaskIds.length > 0 },
+      { id: "learn", label: "3. Skills", done: state.verifiedSkills.length > 0 },
+      { id: "projects", label: "4. Proof", done: state.shippedProjects.length > 0 },
+      { id: "opportunities", label: "5. Opps", done: getSavedOpportunityIds().length > 0 },
+      { id: "identity", label: "6. Resume", done: Boolean(state.atsResult) || state.resumeBullets.length > 0 },
+      { id: "jobs", label: "7. Jobs", done: state.practicedQuestions.length > 0 },
+      { id: "agent", label: "8. Agent", done: state.agentMessages.length > 1 },
+    ];
+
+    let doneCount = 0;
+    nodes.forEach((node, idx) => {
+      if (node.done) doneCount += 1;
+      const btn = el("button", "eco-node", node.label);
+      btn.type = "button";
+      if (node.done) btn.classList.add("eco-node--done");
+      if (state.activeTab === node.id) btn.classList.add("eco-node--current");
+      btn.addEventListener("click", () => switchTab(node.id, true));
+      container.appendChild(btn);
+
+      if (idx < nodes.length - 1) {
+        container.appendChild(el("span", "eco-arrow", "→"));
+      }
+    });
+
+    const summary = document.getElementById("ecosystem-sync-summary");
+    if (summary) {
+      summary.textContent = `${doneCount}/8 blocks active · Track: ${getTrackTitle(state.activeTrackId)}`;
+    }
+  }
+
+  async function runGitHubAnalysis() {
+    const input = document.getElementById("github-username-input");
+    const username = input ? input.value.trim() : "";
+    if (!username) return;
+
+    setLoading("github-loading", true);
+    try {
+      const res = await apiFetch("/api/github/analyze", {
+        method: "POST",
+        body: { username, track_id: state.activeTrackId },
+      });
+      renderGitHubResults(res);
+      showToast(`Analyzed GitHub Proof-of-Work for @${res.username} (${res.proof_of_work_score}/100).`);
+    } catch (err) {
+      showError(`GitHub verification failed: ${err.message}`);
+    } finally {
+      setLoading("github-loading", false);
+    }
+  }
+
+  function renderGitHubResults(res) {
+    const box = document.getElementById("github-results-box");
+    if (!box) return;
+    box.textContent = "";
+    box.hidden = false;
+
+    const topRow = el("div", "card-head-between");
+    const badgeWrap = el("div", "pill-cloud");
+    badgeWrap.appendChild(el("span", "badge badge--emerald", `Proof Score: ${res.proof_of_work_score}/100`));
+    badgeWrap.appendChild(el("span", "badge badge--cyan", `${res.public_repo_count} Repos · ${res.total_stars} Stars`));
+    badgeWrap.appendChild(el("span", "badge badge--indigo", `Mode: ${res.mode}`));
+    topRow.appendChild(badgeWrap);
+
+    const syncBtn = el("button", "btn btn--secondary btn--sm", "Sync Detected Skills");
+    syncBtn.type = "button";
+    syncBtn.addEventListener("click", () => {
+      (res.detected_skills || []).forEach((sk) => addSkillToState(sk));
+      showToast("Synced GitHub stack skills into your profile & resume.");
+    });
+    topRow.appendChild(syncBtn);
+    box.appendChild(topRow);
+    box.appendChild(el("p", "card-sub", res.recommendation));
+
+    const grid = el("div", "github-repo-grid");
+    (res.repos || []).forEach((repo) => {
+      const card = el("div", "mini-card");
+      card.appendChild(el("strong", "", `${repo.name} (${repo.language})`));
+      card.appendChild(el("p", "card-sub", repo.description));
+
+      const importBtn = el("button", "btn btn--primary btn--sm", "Import to ATS Resume");
+      importBtn.type = "button";
+      importBtn.addEventListener("click", () => {
+        toggleShippedProject({
+          project_id: `gh_${repo.name}`,
+          title: `${repo.name} (GitHub)`,
+          tech_stack: [repo.language],
+          resume_bullet: repo.resume_bullet,
+        });
+      });
+      card.appendChild(importBtn);
+      grid.appendChild(card);
+    });
+    box.appendChild(grid);
+  }
+
+  async function runJdMatch() {
+    const jdInput = document.getElementById("jd-xray-input");
+    const jdText = jdInput ? jdInput.value.trim() : "";
+    if (jdText.length < 20) {
+      showError("Please paste at least 20 characters of a job description.");
+      return;
+    }
+
+    setLoading("jd-match-loading", true);
+    try {
+      const res = await apiFetch("/api/jobs/jd-match", {
+        method: "POST",
+        body: {
+          track_id: state.activeTrackId,
+          jd_text: jdText,
+          current_skills: state.currentSkills,
+          shipped_projects: state.shippedProjects.map((p) => p.title),
+        },
+      });
+      renderJdResults(res);
+      showToast(`JD X-Ray complete: ${res.match_score}% match for ${res.detected_role}.`);
+    } catch (err) {
+      showError(`JD X-Ray failed: ${err.message}`);
+    } finally {
+      setLoading("jd-match-loading", false);
+    }
+  }
+
+  function renderJdResults(res) {
+    const box = document.getElementById("jd-match-results");
+    if (!box) return;
+    box.textContent = "";
+    box.hidden = false;
+
+    const summaryRow = el("div", "pill-cloud");
+    summaryRow.appendChild(el("span", "badge badge--cyan", `JD Match: ${res.match_score}%`));
+    summaryRow.appendChild(el("span", "badge badge--indigo", res.detected_role));
+    box.appendChild(summaryRow);
+
+    if ((res.missing_keywords || []).length > 0) {
+      const gapWrap = el("div", "pill-cloud");
+      gapWrap.appendChild(el("span", "badge badge--amber", "Missing (click to add):"));
+      res.missing_keywords.forEach((kw) => {
+        const chip = el("button", "btn-chip", `+ ${kw}`);
+        chip.type = "button";
+        chip.addEventListener("click", () => {
+          addSkillToState(kw);
+          showToast(`Added ${kw} from JD gap to your skills.`);
+        });
+        gapWrap.appendChild(chip);
+      });
+      box.appendChild(gapWrap);
+    }
+
+    const sprintGrid = el("div", "sprint-grid");
+    (res.seven_day_sprint || []).forEach((step) => {
+      const card = el("div", "mini-card");
+      card.appendChild(el("span", "badge badge--emerald", `${step.window} · ${step.focus_skill}`));
+      card.appendChild(el("p", "card-sub", step.action_plan));
+      sprintGrid.appendChild(card);
+    });
+    box.appendChild(sprintGrid);
+
+    const outreachCard = el("div", "mini-card");
+    outreachCard.appendChild(el("strong", "", "Tailored JD Application DM"));
+    outreachCard.appendChild(el("p", "card-sub", res.tailored_outreach));
+    const copyBtn = el("button", "btn btn--secondary btn--sm", "Copy Tailored DM");
+    copyBtn.type = "button";
+    copyBtn.addEventListener("click", () => copyText(res.tailored_outreach, "Tailored JD DM"));
+    outreachCard.appendChild(copyBtn);
+    box.appendChild(outreachCard);
   }
 
   async function init() {

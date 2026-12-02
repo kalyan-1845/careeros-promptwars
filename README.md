@@ -58,10 +58,10 @@ flowchart LR
 | **1** | **Discover** (`/api/discover`) | Evaluates student interests, existing skills, weekly hours, and career confusion notes to rank all 5 career tracks (`match_score`, matched vs. missing skills, fresher LPA range, demand signal). | Sets `recommended_track` and highlights immediate skill gaps for Block 2. |
 | **2** | **Roadmap** (`/api/roadmap`) | Generates a 4-phase actionable roadmap tailored to `weekly_hours`, marking already-completed tasks and computing `completion_percent` and `next_best_action`. | Reads `current_skills` & `completed_task_ids`; guides Block 3 & Block 4. |
 | **3** | **Learn & Upskill** (`/api/learn/{track_id}`, `/api/learn/quiz`) | Serves track-aligned micro-learning modules and skill verification quizzes (server-side stripped of `correct_index` before delivery). | Passing quizzes unlocks skill badges and updates verified skills. |
-| **4** | **Build & Showcase** (`/api/projects/{track_id}`) | Recommends proof-of-work portfolio projects with architecture briefs, skills proved, and showcase checklists. | Marking `shipped_projects` boosts Readiness Score, ATS pack, and Agent context. |
+| **4** | **Build & Showcase** (`/api/projects/{track_id}`, `/api/github/analyze`) | Recommends proof-of-work portfolio projects AND verifies real public GitHub repositories/stars/languages into Proof-of-Work scores. | Importing GitHub repos or marking `shipped_projects` boosts Readiness Score, ATS pack, and Agent context. |
 | **5** | **Opportunities** (`/api/opportunities`) | Ranks curated hackathons, fellowships, open-source programs, and grants by track fit and skill overlap. | `saved_opportunities` feeds directly into Agent outreach/prep actions. |
 | **6** | **Professional Identity** (`/api/identity/ats`) | Computes an ATS readiness score, scores and rewrites weak resume bullets into metric-driven statements, detects missing track keywords, and generates a LinkedIn headline + elevator pitch. | Pulls `skills` and `shipped_projects` from the student's live workspace. |
-| **7** | **Internships & Jobs** (`/api/jobs/{track_id}`, `/api/jobs/interview`) | Surfaces curated entry-level internships/jobs and runs a rubric-based mock interview evaluator (`score`, `verdict`, `strengths`, `improvements`, `sample_strong_answer`). | Evaluates track-relevant technical & behavioral readiness. |
+| **7** | **Internships & Jobs** (`/api/jobs/{track_id}`, `/api/jobs/interview`, `/api/jobs/jd-match`) | Runs a live Job Description X-Ray + 7-Day Closing Sprint generator, surfaces curated roles, and runs a rubric-based mock interview evaluator. | Evaluates real JD keyword gaps and track-relevant technical & behavioral readiness. |
 | **8** | **Connected AI Career Agent** (`/api/agent/chat`) | State-aware career copilot that inspects track, skills, completed tasks, shipped projects, and saved opportunities to return personalized advice and clickable UI actions. | Operates across all 7 blocks with `gemini_live`, `cached`, or `deterministic_fallback` provenance. |
 
 ### REST API Endpoints
@@ -75,10 +75,12 @@ flowchart LR
 | `GET` | `/api/learn/{track_id}` | Block 3: Fetch learning modules & sanitized quizzes (no `correct_index`) |
 | `POST` | `/api/learn/quiz` | Block 3: Grade `SkillQuizSubmission` and unlock skill badge |
 | `GET` | `/api/projects/{track_id}` | Block 4: Retrieve proof-of-work project blueprints |
+| `POST` | `/api/github/analyze` | Block 4/6: Verify live GitHub repos, stars & skills into Proof-of-Work |
 | `GET` | `/api/opportunities` | Block 5: Rank curated hackathons, programs & fellowships (`?track_id=...`) |
 | `POST` | `/api/identity/ats` | Block 6: Evaluate ATS resume bullets, keywords, headline & pitch |
 | `GET` | `/api/jobs/{track_id}` | Block 7: Fetch track-aligned internships, fresher roles & interview prompts |
 | `POST` | `/api/jobs/interview` | Block 7: Grade mock interview response against structured rubric |
+| `POST` | `/api/jobs/jd-match` | Block 7: Run Job Description X-Ray & generate tailored 7-Day Closing Sprint |
 | `POST` | `/api/agent/chat` | Block 8: State-aware AI Career Agent (Gemini Live / Cache / Deterministic Fallback) |
 
 ---

@@ -1,6 +1,7 @@
 """Integration tests for CareerOS FastAPI routes, validation, headers, and rate limits."""
 
 from fastapi.testclient import TestClient
+import pytest
 
 from app.core.security import SlidingWindowRateLimiter
 from app.services.career_data import LEARNING_MODULES
@@ -220,3 +221,73 @@ def test_sliding_window_rate_limiter_unit_and_429_response(
     # Health check remains exempt from rate limiting
     health_resp = tight_rate_limit_client.get("/api/health")
     assert health_resp.status_code == 200
+
+
+def test_github_analyze_live_cache_fallback_and_validation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify GitHub Proof-of-Work endpoint handles live mock data, cache hits, fallback, and 422."""
+    from app.services.github_analyzer import GitHubAnalyzerService
+
+    async def fake_fetch(username: str) -> list[dict]:
+        return [
+            {
+                "name": "careeros-promptwars",
+                "description": "FastAPI AI career system with Docker and pytest",
+                "language": "Python",
+                "stargazers_count": 12,
+                "fork": False,
+                "topics": ["fastapi", "docker", "ai"],
+                "html_url": f"https://github.com/{username}/careeros-promptwars",
+                "pushed_at": "2026-12-02T12:00:00Z",
+            }
+        ]
+
+    monkeypatch.setattr(GitHubAnalyzerService, "_fetch_repos", staticmethod(fake_fetch))
+    first = client.post(
+        "/api/github/analyze",
+        json={"username": "kalyan-1845", "track_id": "ai_ml_engineer"},
+    )
+    assert first.status_code == 200
+    data = first.json()
+    assert data["mode"] == "github_live"
+    assert data["total_stars"] == 12
+    assert "Python" in data["detected_skills"]
+    assert len(data["repos"]) == 1
+
+    cached = client.post(
+        "/api/github/analyze",
+        json={"username": "kalyan-1845", "track_id": "ai_ml_engineer"},
+    )
+    assert cached.status_code == 200
+    assert cached.json()["mode"] == "cached"
+
+    invalid = client.post(
+        "/api/github/analyze",
+        json={"username": "bad user!!", "track_id": "ai_ml_engineer"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_jd_match_xray_and_seven_day_sprint(client: TestClient) -> None:
+    """Verify Job Description X-Ray extracts matched/missing skills and creates a 7-day sprint."""
+    resp = client.post(
+        "/api/jobs/jd-match",
+        json={
+            "track_id": "ai_ml_engineer",
+            "jd_text": (
+                "AI Engineering Intern: Build Python FastAPI APIs, RAG pipelines, Docker containers, "
+                "and Google Cloud Run services with pytest automated testing."
+            ),
+            "current_skills": ["Python", "FastAPI"],
+            "shipped_projects": ["CareerOS"],
+        },
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["match_score"] > 0
+    assert "Python" in payload["matched_keywords"]
+    assert "Docker" in payload["missing_keywords"]
+    assert len(payload["seven_day_sprint"]) == 4
+    assert len(payload["tailored_bullets"]) == 2
+

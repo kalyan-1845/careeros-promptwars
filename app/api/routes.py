@@ -13,8 +13,12 @@ from app.models.schemas import (
     AtsScoreResponse,
     CareerTrackId,
     DiscoverResponse,
+    GitHubAnalyzeRequest,
+    GitHubAnalyzeResponse,
     InterviewEvalRequest,
     InterviewEvalResponse,
+    JdMatchRequest,
+    JdMatchResponse,
     RoadmapRequest,
     RoadmapResponse,
     SkillQuizResult,
@@ -22,6 +26,8 @@ from app.models.schemas import (
     StudentProfileInput,
 )
 from app.services.ai_agent import career_agent_service
+from app.services.github_analyzer import github_analyzer_service
+from app.services.jd_matcher import analyze_jd_match
 from app.services.career_engine import (
     build_roadmap,
     compute_discover,
@@ -150,5 +156,23 @@ async def chat_with_agent(req: AgentChatRequest) -> AgentChatResponse:
     settings = get_settings()
     try:
         return await career_agent_service.chat(req, settings=settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api_router.post("/github/analyze", response_model=GitHubAnalyzeResponse)
+async def analyze_github_profile(req: GitHubAnalyzeRequest) -> GitHubAnalyzeResponse:
+    """Fetch public GitHub repositories to verify Proof-of-Work and extract skills."""
+    try:
+        return await github_analyzer_service.analyze(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api_router.post("/jobs/jd-match", response_model=JdMatchResponse)
+async def match_job_description(req: JdMatchRequest) -> JdMatchResponse:
+    """Run Job Description X-Ray against student skills and generate a 7-day sprint."""
+    try:
+        return analyze_jd_match(req)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
