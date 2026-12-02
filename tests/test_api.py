@@ -497,3 +497,168 @@ def test_static_assets_and_config_fallbacks(
     assert settings.port == 8080
     assert settings.rate_limit_per_minute == 60
 
+
+def test_privacy_pii_scrubbing_and_cross_user_cache_isolation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify student names/PII are stripped before Gemini and never leak across cached users."""
+    from app.core.config import get_settings
+    from app.core.security import scrub_pii
+    from app.services.ai_agent import CareerAgentService
+
+    scrubbed = scrub_pii("Email alice@example.com, phone +91 98765 43210, key sk-proj-abcdefghijklmnop1234")
+    assert "alice@example.com" not in scrubbed
+    assert "98765" not in scrubbed
+    assert "sk-proj-" not in scrubbed
+
+    captured_payloads: list[str] = []
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    get_settings.cache_clear()
+
+    async def fake_call(self, req, readiness, cfg):
+        import json
+        from app.models.schemas import AgentChatResponse
+
+        captured_payloads.append(json.dumps(self._build_gemini_payload(req, readiness)))
+        return AgentChatResponse(
+            reply="Focus on FastAPI tests.",
+            mode="gemini_live",
+            readiness_score=readiness,
+            suggested_actions=[],
+        )
+
+    monkeypatch.setattr(CareerAgentService, "_call_gemini_with_retry", fake_call)
+    resp = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "Reach me at bob@test.org about my FastAPI roadmap",
+            "track_id": "ai_ml_engineer",
+            "student_name": "SecretRealName",
+            "current_skills": ["Python"],
+        },
+    )
+    assert resp.status_code == 200
+    assert len(captured_payloads) == 1
+    assert "SecretRealName" not in captured_payloads[0]
+    assert "bob@test.org" not in captured_payloads[0]
+    assert "[REDACTED_EMAIL]" in captured_payloads[0]
+
+    # Cache hit on different weekly_hours misses properly rather than serving wrong hours context
+    cached_same = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "Reach me at bob@test.org about my FastAPI roadmap",
+            "track_id": "ai_ml_engineer",
+            "student_name": "OtherStudent",
+            "weekly_hours": 10,
+            "current_skills": ["Python"],
+        },
+    )
+    assert cached_same.status_code == 200
+    assert "SecretRealName" not in cached_same.json()["reply"]
+
+
+def test_cross_track_isolation_quick_prompts_and_httpx_retry(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify cross-track tokens/tasks are isolated, quick prompts route accurately, and Gemini retries 429."""
+    from app.core.config import get_settings
+    from app.services.ai_agent import CareerAgentService
+
+    # Pass a PyTorch quiz on ai_ml_engineer, then replay token on fullstack_cloud -> 0 quiz credit
+    correct_answers = [q["correct_index"] for q in LEARNING_MODULES["ai_ml_engineer"][0]["questions"]]
+    quiz_resp = client.post(
+        "/api/learn/quiz",
+        json={"track_id": "ai_ml_engineer", "skill_name": "PyTorch", "answers": correct_answers},
+    )
+    aiml_token = quiz_resp.json()["evidence_token"]
+
+    cross_resp = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "Critique my current internship readiness and missing skills.",
+            "track_id": "fullstack_cloud",
+            "current_skills": ["React"],
+            "completed_task_ids": ["aiml-p1-1", "aiml-p1-2"],
+            "evidence_tokens": [aiml_token],
+        },
+    )
+    assert cross_resp.status_code == 200
+    cross_data = cross_resp.json()
+    assert cross_data["evidence_breakdown"]["quiz_verified_skills"] == 0
+    assert cross_data["evidence_breakdown"]["roadmap_execution"] == 0
+    assert "evidence readiness" in cross_data["reply"]
+    assert "Missing core skills:" in cross_data["reply"]
+
+    # Quick prompt #3 ("Which project should I ship next for my resume?") must recommend a project
+    proj_prompt_resp = client.post(
+        "/api/agent/chat",
+        json={"message": "Which project should I ship next for my resume?", "track_id": "ai_ml_engineer"},
+    )
+    assert proj_prompt_resp.status_code == 200
+    assert "highest-leverage next build" in proj_prompt_resp.json()["reply"]
+
+    # Real httpx retry test: 429 followed by 200
+    import httpx
+
+    attempts = {"count": 0}
+    monkeypatch.setenv("GEMINI_API_KEY", "test-retry-key")
+    get_settings.cache_clear()
+
+    class RetryFakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def post(self, *args, **kwargs):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                return httpx.Response(429, json={"error": "rate limit"})
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": '{"reply":"Retry succeeded.","suggested_actions":[]}'}]}}]},
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", RetryFakeClient)
+    retry_resp = client.post(
+        "/api/agent/chat",
+        json={"message": "Test httpx retry flow cleanly", "track_id": "ai_ml_engineer"},
+    )
+    assert retry_resp.status_code == 200
+    assert retry_resp.json()["mode"] == "gemini_live"
+    assert attempts["count"] == 2
+
+
+def test_production_docs_disabled_and_frontend_a11y_security_invariants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Confirm APP_ENV=production hides OpenAPI docs and frontend avoids innerHTML or inline styles."""
+    from pathlib import Path
+    import re
+    from app.core.config import get_settings
+    from app.main import create_app
+
+    monkeypatch.setenv("APP_ENV", "production")
+    get_settings.cache_clear()
+    prod_client = TestClient(create_app())
+    assert prod_client.get("/docs").status_code == 404
+    assert prod_client.get("/openapi.json").status_code == 404
+    get_settings.cache_clear()
+
+    root = Path(__file__).resolve().parent.parent
+    html_text = (root / "static" / "index.html").read_text(encoding="utf-8")
+    js_text = (root / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "innerHTML" not in js_text
+    assert 'style="' not in html_text
+    for svg_tag in re.findall(r"<svg\b[^>]*>", html_text):
+        assert 'aria-hidden="true"' in svg_tag
+    ids = re.findall(r'\bid="([^"]+)"', html_text)
+    assert len(ids) == len(set(ids))
+
+

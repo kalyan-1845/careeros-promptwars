@@ -1,14 +1,13 @@
 """Live GitHub Proof-of-Work analyzer with TTL cache and graceful fallback."""
 
-from collections import OrderedDict
-import time
 from typing import Any
 
 import httpx
 
+from app.core.cache import TTLCache
+from app.core.matching import contains_token
 from app.core.security import sign_evidence_token
 from app.models.schemas import (
-    CareerTrackId,
     GitHubAnalyzeRequest,
     GitHubAnalyzeResponse,
     GitHubRepoSummary,
@@ -45,9 +44,10 @@ class GitHubAnalyzerService:
 
     def __init__(self, ttl_seconds: float = 300.0, max_entries: int = 64) -> None:
         """Initialize bounded LRU TTL cache for GitHub repository audits."""
-        self._ttl_seconds = ttl_seconds
-        self._max_entries = max(1, max_entries)
-        self._cache: OrderedDict[str, tuple[float, GitHubAnalyzeResponse]] = OrderedDict()
+        self._cache: TTLCache[GitHubAnalyzeResponse] = TTLCache(
+            max_entries=max(1, max_entries),
+            ttl_seconds=max(0, int(ttl_seconds)),
+        )
 
     def clear_cache(self) -> None:
         """Clear cached GitHub responses."""
@@ -55,22 +55,14 @@ class GitHubAnalyzerService:
 
     def _get_cached(self, key: str) -> GitHubAnalyzeResponse | None:
         """Return cached GitHub audit if within TTL."""
-        entry = self._cache.get(key)
-        if entry is None:
+        payload = self._cache.get(key)
+        if payload is None:
             return None
-        created_at, payload = entry
-        if time.monotonic() - created_at > self._ttl_seconds:
-            self._cache.pop(key, None)
-            return None
-        self._cache.move_to_end(key)
         return payload.model_copy(update={"mode": "cached"})
 
     def _set_cached(self, key: str, payload: GitHubAnalyzeResponse) -> None:
         """Store GitHub audit inside bounded LRU cache."""
-        self._cache[key] = (time.monotonic(), payload)
-        self._cache.move_to_end(key)
-        while len(self._cache) > self._max_entries:
-            self._cache.popitem(last=False)
+        self._cache.set(key, payload)
 
     async def analyze(self, req: GitHubAnalyzeRequest) -> GitHubAnalyzeResponse:
         """Analyze a public GitHub profile or fall back cleanly on rate-limit/network errors."""
@@ -112,7 +104,7 @@ class GitHubAnalyzerService:
         """Infer normalized engineering skills from repo language, topics, and description."""
         found: list[str] = []
         lang = str(repo.get("language") or "").strip()
-        if lang:
+        if lang and lang.lower() != "multi-stack":
             found.append(lang)
         blob = " ".join(
             [
@@ -122,7 +114,7 @@ class GitHubAnalyzerService:
             ]
         ).lower()
         for token, skill_label in _TOPIC_SKILL_MAP.items():
-            if token in blob and skill_label not in found:
+            if contains_token(blob, token) and skill_label not in found:
                 found.append(skill_label)
         return found
 
@@ -172,7 +164,8 @@ class GitHubAnalyzerService:
         desc = str(repo.get("description") or "Production engineering repository").strip()
         lang = str(repo.get("language") or "Multi-Stack").strip()
         stars = int(repo.get("stargazers_count") or 0)
-        url = str(repo.get("html_url") or f"https://github.com/{name}")
+        raw_url = str(repo.get("html_url") or "").strip()
+        url = raw_url if raw_url.startswith("https://github.com/") else ""
         star_phrase = f" earning {stars}+ GitHub stars" if stars > 0 else ""
         bullet = f"Built {name} ({lang}) — {desc.rstrip('.')}{star_phrase}."
         return GitHubRepoSummary(

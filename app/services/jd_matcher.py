@@ -2,6 +2,7 @@
 
 import re
 
+from app.core.matching import contains_token, skill_matches
 from app.models.schemas import JdMatchRequest, JdMatchResponse, JdSprintDay
 from app.services.career_data import TRACK_CATALOG
 
@@ -45,24 +46,18 @@ def _extract_jd_keywords(jd_text: str, track_skills: list[str]) -> list[str]:
 
 def _contains_alias(text_l: str, alias: str) -> bool:
     """Check token boundaries carefully to avoid substring false positives."""
-    if len(alias) <= 3 and alias.isalpha():
-        return re.search(rf"\b{re.escape(alias)}\b", text_l) is not None
-    return alias in text_l
+    return contains_token(text_l, alias)
 
 
 def _split_matched_missing(
     jd_keywords: list[str], current_skills: list[str]
 ) -> tuple[list[str], list[str]]:
     """Compare JD keywords against student's current verified/listed skills."""
-    user_norm = [s.strip().lower() for s in current_skills if s.strip()]
+    cleaned_skills = [s.strip() for s in current_skills if s and s.strip()]
     matched: list[str] = []
     missing: list[str] = []
     for kw in jd_keywords:
-        parts = [p.strip().lower() for p in re.split(r"[/&]", kw) if p.strip()]
-        is_hit = any(
-            kw.lower() in u or u in kw.lower() or any(p in u or u in p for p in parts)
-            for u in user_norm
-        )
+        is_hit = any(skill_matches(user_skill, kw) for user_skill in cleaned_skills)
         (matched if is_hit else missing).append(kw)
     return matched, missing
 

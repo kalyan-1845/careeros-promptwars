@@ -1,10 +1,10 @@
 """Pydantic v2 data contracts across all 8 CareerOS building blocks."""
 
 from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.security import sanitize_text
-
 
 CareerTrackId = Literal[
     "ai_ml_engineer",
@@ -13,6 +13,16 @@ CareerTrackId = Literal[
     "cybersecurity_engineer",
     "product_devrel",
 ]
+
+
+def _sanitize_str_list(items: list[str], max_length: int) -> list[str]:
+    """Sanitize and filter non-empty strings inside bounded request lists."""
+    cleaned: list[str] = []
+    for item in items:
+        text = sanitize_text(item, max_length=max_length)
+        if text:
+            cleaned.append(text)
+    return cleaned
 
 
 class StudentProfileInput(BaseModel):
@@ -26,18 +36,29 @@ class StudentProfileInput(BaseModel):
     goal_timeline_weeks: int = Field(default=12, ge=4, le=52)
     career_confusion_note: str = Field(default="", max_length=500)
 
-    @field_validator("name", "year_of_study", "career_confusion_note")
+    @field_validator("name")
     @classmethod
-    def _clean_text(cls, value: str) -> str:
-        """Sanitize incoming strings against unsafe control characters."""
+    def _clean_name(cls, value: str) -> str:
+        """Sanitize student name against unsafe control characters."""
+        return sanitize_text(value, max_length=80)
+
+    @field_validator("year_of_study")
+    @classmethod
+    def _clean_year(cls, value: str) -> str:
+        """Sanitize year-of-study label."""
+        return sanitize_text(value, max_length=60)
+
+    @field_validator("career_confusion_note")
+    @classmethod
+    def _clean_note(cls, value: str) -> str:
+        """Sanitize confusion note text."""
         return sanitize_text(value, max_length=500)
 
     @field_validator("interests", "current_skills")
     @classmethod
     def _clean_list(cls, items: list[str]) -> list[str]:
         """Normalize non-empty skill and interest labels."""
-        cleaned = [sanitize_text(item, max_length=50) for item in items]
-        return [item for item in cleaned if item]
+        return _sanitize_str_list(items, max_length=50)
 
 
 class TrackRecommendation(BaseModel):
@@ -83,6 +104,12 @@ class RoadmapRequest(BaseModel):
     current_skills: list[str] = Field(default_factory=list, max_length=25)
     weekly_hours: int = Field(default=12, ge=2, le=60)
     completed_task_ids: list[str] = Field(default_factory=list, max_length=40)
+
+    @field_validator("current_skills", "completed_task_ids")
+    @classmethod
+    def _clean_lists(cls, items: list[str]) -> list[str]:
+        """Sanitize roadmap skill and task identifier lists."""
+        return _sanitize_str_list(items, max_length=60)
 
 
 class RoadmapResponse(BaseModel):
@@ -142,7 +169,7 @@ class AtsScoreRequest(BaseModel):
     @classmethod
     def _clean_items(cls, items: list[str]) -> list[str]:
         """Sanitize text list entries."""
-        return [sanitize_text(item, max_length=320) for item in items if sanitize_text(item, 320)]
+        return _sanitize_str_list(items, max_length=320)
 
 
 class AtsBulletRewrite(BaseModel):
@@ -172,11 +199,23 @@ class InterviewEvalRequest(BaseModel):
     answer_text: str = Field(..., min_length=5, max_length=1500)
     skills: list[str] = Field(default_factory=list, max_length=25)
 
-    @field_validator("question_id", "answer_text")
+    @field_validator("question_id")
+    @classmethod
+    def _clean_question_id(cls, value: str) -> str:
+        """Sanitize interview question identifier."""
+        return sanitize_text(value, max_length=40)
+
+    @field_validator("answer_text")
     @classmethod
     def _clean_answer(cls, value: str) -> str:
         """Sanitize interview answer text."""
         return sanitize_text(value, max_length=1500)
+
+    @field_validator("skills")
+    @classmethod
+    def _clean_skills(cls, items: list[str]) -> list[str]:
+        """Sanitize skill tags."""
+        return _sanitize_str_list(items, max_length=60)
 
 
 class InterviewEvalResponse(BaseModel):
@@ -206,11 +245,40 @@ class AgentChatRequest(BaseModel):
     shipped_projects: list[str] = Field(default_factory=list, max_length=20)
     saved_opportunities: list[str] = Field(default_factory=list, max_length=20)
 
-    @field_validator("message", "student_name")
+    @field_validator("message")
     @classmethod
     def _clean_msg(cls, value: str) -> str:
         """Sanitize prompt text."""
         return sanitize_text(value, max_length=1000)
+
+    @field_validator("student_name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        """Sanitize student name."""
+        return sanitize_text(value, max_length=80)
+
+    @field_validator(
+        "current_skills",
+        "verified_skills",
+        "github_proven_skills",
+        "completed_task_ids",
+    )
+    @classmethod
+    def _clean_short_lists(cls, items: list[str]) -> list[str]:
+        """Sanitize skill and task ID lists."""
+        return _sanitize_str_list(items, max_length=60)
+
+    @field_validator("shipped_projects", "saved_opportunities")
+    @classmethod
+    def _clean_project_lists(cls, items: list[str]) -> list[str]:
+        """Sanitize project and opportunity label lists."""
+        return _sanitize_str_list(items, max_length=320)
+
+    @field_validator("evidence_tokens")
+    @classmethod
+    def _clean_tokens(cls, items: list[str]) -> list[str]:
+        """Sanitize HMAC evidence tokens while preserving signed payload length."""
+        return _sanitize_str_list(items, max_length=512)
 
 
 class AgentAction(BaseModel):
@@ -284,6 +352,18 @@ class JdMatchRequest(BaseModel):
         """Sanitize pasted job description text."""
         return sanitize_text(value, max_length=4000)
 
+    @field_validator("current_skills")
+    @classmethod
+    def _clean_skills(cls, items: list[str]) -> list[str]:
+        """Sanitize candidate skill list."""
+        return _sanitize_str_list(items, max_length=60)
+
+    @field_validator("shipped_projects")
+    @classmethod
+    def _clean_projects(cls, items: list[str]) -> list[str]:
+        """Sanitize shipped project list."""
+        return _sanitize_str_list(items, max_length=320)
+
 
 class JdSprintDay(BaseModel):
     """Focused sprint step to close missing JD skill gaps."""
@@ -303,4 +383,3 @@ class JdMatchResponse(BaseModel):
     tailored_bullets: list[str]
     seven_day_sprint: list[JdSprintDay]
     tailored_outreach: str
-

@@ -84,6 +84,10 @@ a:hover {
   color: var(--accent-cyan-hover);
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* Focus & Accessibility */
 :focus-visible {
   outline: 2px solid var(--accent-cyan);
@@ -724,7 +728,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #64748b;
+  color: #94a3b8;
 }
 
 input:hover,
@@ -738,7 +742,7 @@ select:focus,
 textarea:focus {
   border-color: var(--accent-cyan);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
-  outline: none;
+  outline: 2px solid transparent;
 }
 
 .inline-add-form {
@@ -1717,74 +1721,33 @@ textarea:focus {
 }
 
 /* ==========================================================================
-   Connected 8-Node Ecosystem Graph, GitHub Analyzer & JD X-Ray
+   GitHub Analyzer, JD X-Ray & Agent Confirmation
    ========================================================================== */
-.ecosystem-strip {
-  margin-bottom: 1.25rem;
-  padding: 0.9rem 1.1rem;
-}
-
-.ecosystem-head {
+.privacy-caption {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.7rem;
-}
-
-.ecosystem-summary {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
-
-.ecosystem-nodes {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.eco-node {
+.badge--interactive {
   appearance: none;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.36rem 0.72rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: rgba(15, 23, 42, 0.85);
-  color: var(--text-secondary);
   font-family: var(--font-body);
-  font-size: 0.76rem;
-  font-weight: 500;
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
 
-.eco-node:hover {
-  border-color: var(--accent-cyan);
-  color: var(--text-primary);
+.badge--interactive:hover {
   transform: translateY(-1px);
-}
-
-.eco-node--done {
-  border-color: rgba(16, 185, 129, 0.5);
-  background: rgba(16, 185, 129, 0.14);
-  color: #a7f3d0;
-}
-
-.eco-node--current {
   border-color: var(--accent-cyan);
-  background: rgba(56, 189, 248, 0.18);
-  color: #e0f2fe;
-  font-weight: 600;
 }
 
-.eco-arrow {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  user-select: none;
+.github-results-box[hidden],
+.jd-results-box[hidden] {
+  display: none !important;
 }
 
 .github-proof-card,

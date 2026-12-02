@@ -4,6 +4,7 @@ import math
 import re
 from typing import Any
 
+from app.core.matching import contains_token, normalize_skill, skill_matches
 from app.core.security import sign_evidence_token
 
 from app.models.schemas import (
@@ -55,23 +56,13 @@ _ACTION_VERBS = frozenset({
 _METRIC_RE = re.compile(r"(\d+%|\d+x|\d+\+|\b\d+\s*(?:ms|s|sec|minutes?|hrs?|hours?|users?|pdfs?|requests?|repos?))", re.I)
 
 
-def _norm(text: str) -> str:
-    """Normalize a label or phrase for case-insensitive matching."""
-    return re.sub(r"\s+", " ", (text or "").strip().lower())
-
-
 def _token_overlap(user_items: list[str], target_items: list[str]) -> tuple[list[str], list[str]]:
-    """Return matched and missing target items using substring-aware normalization."""
-    norm_user = [_norm(item) for item in user_items if _norm(item)]
+    """Return matched and missing target items using boundary-safe skill matching."""
+    cleaned_user = [item.strip() for item in user_items if item and item.strip()]
     matched: list[str] = []
     missing: list[str] = []
     for target in target_items:
-        target_l = _norm(target)
-        target_parts = [part.strip() for part in re.split(r"[/&]", target_l) if part.strip()]
-        is_hit = any(
-            target_l in u or u in target_l or any(part in u or u in part for part in target_parts)
-            for u in norm_user
-        )
+        is_hit = any(skill_matches(user_item, target) for user_item in cleaned_user)
         (matched if is_hit else missing).append(target)
     return matched, missing
 
@@ -95,7 +86,7 @@ def _score_track_fit(track_id: CareerTrackId, profile: StudentProfileInput) -> T
     matched_skills, missing_skills = _token_overlap(profile.current_skills, core_skills)
 
     interest_blob = " ".join([*profile.interests, profile.career_confusion_note]).lower()
-    kw_hits = [kw for kw in meta["interest_keywords"] if kw in interest_blob]
+    kw_hits = [kw for kw in meta["interest_keywords"] if contains_token(interest_blob, kw)]
 
     skill_pts = round((len(matched_skills) / max(1, len(core_skills))) * 45)
     interest_pts = min(45, len(set(kw_hits)) * 11)
@@ -207,8 +198,8 @@ def grade_skill_quiz(sub: SkillQuizSubmission) -> SkillQuizResult:
     """Grade a skill mastery quiz submission and compute badge unlock status."""
     valid_id = _validate_track(sub.track_id)
     modules = LEARNING_MODULES[valid_id]
-    target_norm = _norm(sub.skill_name)
-    matched_idx = next((i for i, m in enumerate(modules) if _norm(m["skill"]) == target_norm), None)
+    target_norm = normalize_skill(sub.skill_name)
+    matched_idx = next((i for i, m in enumerate(modules) if normalize_skill(m["skill"]) == target_norm), None)
     if matched_idx is None:
         raise ValueError(f"Skill module '{sub.skill_name}' not found for track '{valid_id}'.")
 
@@ -408,6 +399,8 @@ def calculate_readiness_breakdown(
     shipped_projects: list[str],
     verified_skills: list[str] | None = None,
     github_proven_skills: list[str] | None = None,
+    completed_task_ids: list[str] | None = None,
+    valid_task_ids: set[str] | None = None,
 ) -> tuple[int, dict[str, int], list[str]]:
     """Compute evidence-tiered Readiness Score, component points, and explicit assumptions."""
     try:
@@ -420,9 +413,19 @@ def calculate_readiness_breakdown(
     matched_quiz, _ = _token_overlap(verified_skills or [], core_skills)
     matched_git, _ = _token_overlap(github_proven_skills or [], core_skills)
 
+    allowed_ids = (
+        valid_task_ids
+        if valid_task_ids is not None
+        else {task["task_id"] for task in ROADMAP_TASKS.get(valid_id, ())}
+    )
+    effective_tasks = (
+        len({tid for tid in completed_task_ids if tid in allowed_ids})
+        if completed_task_ids
+        else completed_tasks
+    )
     self_pts = _round_half_up(len(matched_self), denom, 15)
     quiz_pts = _round_half_up(len(matched_quiz), denom, 25)
-    task_pts = _round_half_up(min(8, max(0, completed_tasks)), 8, 25)
+    task_pts = _round_half_up(min(8, max(0, effective_tasks)), 8, 25)
     unique_projects = {p.strip().lower() for p in shipped_projects if p and p.strip()}
     proof_pts = min(35, len(unique_projects) * 12 + min(11, len(matched_git) * 4))
 
@@ -448,6 +451,7 @@ def calculate_readiness_score(
     shipped_projects: list[str],
     verified_skills: list[str] | None = None,
     github_proven_skills: list[str] | None = None,
+    completed_task_ids: list[str] | None = None,
 ) -> int:
     """Calculate overall 0-100 evidence-tiered CareerOS Readiness Score."""
     total, _, _ = calculate_readiness_breakdown(
@@ -457,5 +461,6 @@ def calculate_readiness_score(
         shipped_projects=shipped_projects,
         verified_skills=verified_skills,
         github_proven_skills=github_proven_skills,
+        completed_task_ids=completed_task_ids,
     )
     return total

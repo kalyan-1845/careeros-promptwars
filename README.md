@@ -9,18 +9,30 @@
 ```text
 careeros-promptwars/
 ├── app/
+│   ├── main.py                     # FastAPI factory, GZip, CORS, SecurityMiddleware & SPA serving
 │   ├── api/routes.py               # 14 FastAPI REST endpoints across all 8 blocks
-│   ├── core/config.py              # Pydantic environment configuration & safe defaults
-│   ├── core/security.py            # OWASP headers, sliding-window rate limiter, HMAC proofs
-│   ├── data/career_catalog.py      # Curated 5-track taxonomy, quizzes, projects, jobs & opps
-│   ├── models/schemas.py           # Strict Pydantic v2 request/response contracts
+│   ├── core/
+│   │   ├── cache.py                # Thread-safe bounded LRU TTL cache shared by external services
+│   │   ├── config.py               # Pydantic environment configuration & safe defaults
+│   │   ├── matching.py             # Boundary-safe skill/token matcher (prevents false substring hits)
+│   │   └── security.py             # OWASP headers, PII scrubber, proxy-safe rate limiter & HMAC proofs
+│   ├── models/schemas.py           # Strict Pydantic v2 contracts & sanitized list validators
 │   └── services/
 │       ├── ai_agent.py             # Hybrid Gemini 2.5 Flash + TTL cache + deterministic fallback
+│       ├── career_data.py          # Curated 5-track taxonomy, 30 quiz modules (6/6 skills), projects & opps
 │       ├── career_engine.py        # Track scoring, roadmaps, quiz grading, ATS & readiness
 │       ├── github_analyzer.py      # Live GitHub Proof-of-Work verifier + signed evidence tokens
 │       └── jd_matcher.py           # Job Description X-Ray + 7-day closing sprint generator
-├── static/                         # Accessible, responsive vanilla HTML/CSS/JS SPA
-├── tests/                          # Unit + FastAPI integration tests (pytest)
+├── static/
+│   ├── index.html                  # Semantic, keyboard-accessible 8-block SPA shell
+│   ├── styles.css                  # Responsive WCAG-aligned dark theme
+│   └── app.js                      # Zero-innerHTML DOM renderer, state graph & Markdown/HTML exports
+├── tests/
+│   ├── conftest.py                 # Isolated TestClient fixtures & rate-limit reset hooks
+│   ├── test_api.py                 # Integration, security, retry/429, privacy & a11y invariant tests
+│   ├── test_career_engine.py       # Unit tests for scoring, roadmaps, quizzes, ATS & readiness
+│   ├── test_github_analyzer.py     # Unit tests for GitHub REST client, URL safety, cache & fallback
+│   └── test_jd_matcher.py          # Unit tests for JD X-Ray lexicon extraction & 7-day sprints
 ├── .github/workflows/ci.yml        # Automated GitHub Actions syntax & pytest CI pipeline
 ├── Dockerfile                      # Hardened non-root Python 3.12 container with HEALTHCHECK
 └── requirements.txt
@@ -58,6 +70,10 @@ Reliability under hackathon/production load and rate limits is a first-class des
 1. **Primary Intelligent Mode (`gemini_live`)**: When `GEMINI_API_KEY` is configured, the AI Career Agent sends a structured, sanitized summary of the Student Career State Graph to **Google Gemini (`gemini-2.5-flash`)** over `httpx` with strict timeouts (`10s`, configured via `Settings.request_timeout_seconds`), returning state-aware guidance plus structured `suggested_actions` (`switch_track`, `navigate_tab`, `add_skill`, `recommend_project`, `generate_outreach`).
 2. **In-Memory TTL/Keyed Response Cache (`cached`)**: Identical `(track_id, skills, completed_tasks, shipped_projects, message)` queries are served from cache to eliminate redundant LLM calls and improve latency.
 3. **Deterministic Career Intelligence Fallback (`deterministic_fallback`)**: If `GEMINI_API_KEY` is omitted, a network error occurs, or Gemini returns a rate-limit (`429`) / transient `5xx` error, CareerOS seamlessly falls back to a deterministic, rubric- and catalog-driven career reasoning engine — ensuring **zero downtime, zero broken demos, and predictable offline/CI testability**.
+
+### Prompt & AI Engineering Strategy (PromptWars & Privacy-First Design)
+- **Privacy & Zero-Data-Sale Guarantees**: No third-party chat widgets, ad trackers, telemetry scripts, or unconsented SDKs (`Content-Security-Policy` locks scripts and `connect-src` to `'self'`). Before any optional outbound Gemini API call, `scrub_pii` strips emails, phone numbers, and API tokens, omits `student_name`, isolates queries inside `<user_query>` tags, and prevents cross-user cache leaks.
+- **Human-in-the-Loop (HITL) Agent Guardrails**: `/api/agent/chat` outputs structured JSON `suggested_actions` (`switch_track`, `add_skill`, `navigate_tab`, `recommend_project`, `generate_outreach`), validated server-side against `TRACK_CATALOG`, and always asks explicit student confirmation before mutating profile state.
 
 ---
 
@@ -186,8 +202,7 @@ gcloud run services update careeros \
   - Pydantic v2 validators strip ASCII control characters via `sanitize_text`, enforce strict field bounds (`weekly_hours` in `2..60`, `goal_timeline_weeks` in `4..52`, `answer_text` min/max lengths), quiz delivery strips `correct_index` server-side, and `/api/learn/quiz` + `/api/github/analyze` issue HMAC-SHA256 `evidence_token` proofs verified by `/api/agent/chat` so client state cannot forge quiz or GitHub badges (`completed_task_ids` and local session state remain `localStorage`-persisted in this database-free MVP; set `EVIDENCE_SIGNING_SECRET` when scaling across instances).
   - Container runs as unprivileged `appuser` (UID `10001`).
 - **Automated Testing & CI**:
-  - `tests/test_career_engine.py` unit-tests discovery matching, 4-phase roadmap generation, quiz grading and `correct_index` stripping, opportunity ranking, ATS scoring/bullet rewrites, mock interview rubric evaluation, and readiness score calculation.
-  - `tests/test_api.py` integration-tests every REST endpoint via FastAPI `TestClient`, input validation (`422`), live/mocked Gemini + deterministic fallback + cache behavior on `/api/agent/chat`, HMAC evidence-token enforcement, OWASP security + cache headers, and rate-limiter `429` enforcement.
+  - `tests/test_career_engine.py`, `tests/test_github_analyzer.py`, `tests/test_jd_matcher.py`, and `tests/test_api.py` provide full unit + FastAPI `TestClient` integration coverage across all 14 endpoints, Gemini `httpx` retry/429 handling, GitHub client guards/LRU eviction, boundary-safe JD/skill matching, PII scrubbing, cross-track isolation, production OpenAPI gating, OWASP/cache headers, and frontend `innerHTML`/SVG a11y invariants.
   - `.github/workflows/ci.yml` runs Python bytecode compilation and `pytest -v` on every push and pull request to `main`.
 - **Accessibility**:
   - Semantic HTML landmarks, keyboard-navigable workspace tabs, `aria-hidden="true"` on decorative SVGs, `aria-live` status updates, focus-visible indicators, `prefers-reduced-motion` support, and responsive layouts across desktop and mobile viewports.

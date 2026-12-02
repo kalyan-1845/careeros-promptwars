@@ -21,7 +21,7 @@
 
   <!-- Global Live Status Announcer for Screen Readers & Visual Toast -->
   <div id="status-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+  <div id="toast-container" class="toast-container"></div>
 
   <!-- Persistent Top Student Journey Header -->
   <header class="journey-header">
@@ -240,13 +240,13 @@
             <span>Analyzing your profile against market tracks...</span>
           </div>
 
-          <div id="discover-tracks-list" class="track-cards-stack" aria-live="polite"></div>
+          <div id="discover-tracks-list" class="track-cards-stack"></div>
         </div>
       </div>
 
       <div id="discover-secondary-section" class="secondary-tracks-section" hidden>
         <h3 class="sub-heading">Other Ranked Career Tracks</h3>
-        <div id="discover-secondary-grid" class="secondary-tracks-grid" aria-live="polite"></div>
+        <div id="discover-secondary-grid" class="secondary-tracks-grid"></div>
       </div>
     </section>
 
@@ -290,7 +290,7 @@
         <span>Building your 4-phase milestone board...</span>
       </div>
 
-      <div id="roadmap-phases-grid" class="phases-grid" aria-live="polite"></div>
+      <div id="roadmap-phases-grid" class="phases-grid"></div>
     </section>
 
     <!-- ============================================================
@@ -307,7 +307,7 @@
 
       <div class="glass-card skill-gap-card">
         <h3 class="card-title">Track Skill Gap Matrix</h3>
-        <div id="learn-skill-gaps" class="pill-cloud" aria-live="polite"></div>
+        <div id="learn-skill-gaps" class="pill-cloud"></div>
       </div>
 
       <div id="learn-loading" class="loading-box" hidden aria-live="polite">
@@ -316,7 +316,7 @@
       </div>
 
       <div class="grid-two-col grid-learn">
-        <div id="learn-modules-list" class="stack-col" aria-live="polite"></div>
+        <div id="learn-modules-list" class="stack-col"></div>
 
         <article class="glass-card quiz-card" id="learn-quiz-panel">
           <div class="quiz-header">
@@ -376,10 +376,10 @@
           <span class="spinner" aria-hidden="true"></span>
           <span>Inspecting public repositories and tech stack...</span>
         </div>
-        <div id="github-results-box" class="github-results-box" hidden aria-live="polite"></div>
+        <div id="github-results-box" class="github-results-box" hidden></div>
       </article>
 
-      <div id="projects-grid" class="cards-grid" aria-live="polite"></div>
+      <div id="projects-grid" class="cards-grid"></div>
     </section>
 
     <!-- ============================================================
@@ -404,7 +404,7 @@
         <span>Scoring hackathons, fellowships, and open-source fits...</span>
       </div>
 
-      <div id="opportunities-grid" class="cards-grid" aria-live="polite"></div>
+      <div id="opportunities-grid" class="cards-grid"></div>
     </section>
 
     <!-- ============================================================
@@ -452,13 +452,13 @@
             <span>Auditing resume keywords, headline, and impact bullets...</span>
           </div>
 
-          <article id="ats-results-card" class="glass-card" hidden aria-live="polite">
+          <article id="ats-results-card" class="glass-card" hidden>
             <div class="ats-score-row">
               <div>
                 <span class="telemetry-label">ATS Readiness Score</span>
                 <strong id="ats-score-value" class="ats-score-big">0/100</strong>
               </div>
-              <div class="readiness-bar-track ats-bar">
+              <div id="ats-score-progressbar" class="readiness-bar-track ats-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="ATS compatibility score">
                 <div id="ats-score-bar" class="readiness-bar-fill"></div>
               </div>
             </div>
@@ -485,7 +485,7 @@
             </div>
 
             <div class="identity-copy-block">
-              <h4 class="sub-heading">Bullet Rewrites</h4>
+              <h3 class="sub-heading">Bullet Rewrites</h3>
               <div id="ats-bullet-reviews" class="stack-col"></div>
             </div>
           </article>
@@ -564,7 +564,7 @@
           <span class="spinner" aria-hidden="true"></span>
           <span>Scanning JD keywords and generating 7-day sprint...</span>
         </div>
-        <div id="jd-match-results" class="jd-results-box" hidden aria-live="polite"></div>
+        <div id="jd-match-results" class="jd-results-box" hidden></div>
       </article>
 
       <div id="jobs-loading" class="loading-box" hidden aria-live="polite">
@@ -604,7 +604,7 @@
             <span>Evaluating answer against hiring rubric...</span>
           </div>
 
-          <div id="interview-eval-result" class="eval-result-box" hidden aria-live="polite"></div>
+          <div id="interview-eval-result" class="eval-result-box" hidden></div>
         </article>
 
         <!-- Tailored Cold Outreach Generator -->
@@ -669,7 +669,7 @@
           </button>
         </div>
 
-        <div id="agent-messages-log" class="agent-log" role="log" aria-live="polite" aria-label="AI Career Agent conversation"></div>
+        <div id="agent-messages-log" class="agent-log" role="log" aria-label="AI Career Agent conversation"></div>
 
         <div id="agent-confirm-box" class="agent-confirm-box" role="region" aria-live="assertive" aria-label="Confirm profile update" hidden>
           <p id="agent-confirm-text" class="agent-confirm-text"></p>
@@ -691,6 +691,11 @@
           </div>
           <button type="submit" id="btn-agent-send" class="btn btn--primary">Send</button>
         </form>
+
+        <p class="privacy-caption" aria-label="Privacy notice">
+          <span class="badge badge--emerald" aria-hidden="true">Local-First</span>
+          <span>Privacy-First: Local workspace stays in your browser. Prompts are anonymized &amp; PII-scrubbed when Gemini Live is active; deterministic mode works 100% locally.</span>
+        </p>
       </article>
 
       <article class="glass-card agent-history-card">
@@ -698,7 +703,7 @@
           <h3 class="card-title">Agent Action History</h3>
           <span class="telemetry-label">Confirmed cross-module updates</span>
         </div>
-        <ul id="agent-action-history" class="assumptions-list" aria-live="polite"></ul>
+        <ul id="agent-action-history" class="assumptions-list"></ul>
       </article>
     </section>
   </main>

@@ -1,6 +1,6 @@
 """Immutable domain dataset for CareerOS across 5 engineering career tracks."""
 
-from typing import Final
+from typing import Any, Final
 
 from app.models.schemas import CareerTrackId
 
@@ -12,7 +12,7 @@ TRACK_IDS: Final[tuple[CareerTrackId, ...]] = (
     "product_devrel",
 )
 
-TRACK_CATALOG: Final[dict[CareerTrackId, dict]] = {
+TRACK_CATALOG: Final[dict[CareerTrackId, dict[str, Any]]] = {
     "ai_ml_engineer": {
         "track_id": "ai_ml_engineer",
         "title": "AI & ML Systems Engineer",
@@ -164,7 +164,7 @@ TRACK_CATALOG: Final[dict[CareerTrackId, dict]] = {
     },
 }
 
-ROADMAP_TASKS: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
+ROADMAP_TASKS: Final[dict[CareerTrackId, tuple[dict[str, Any], ...]]] = {
     "ai_ml_engineer": (
         {
             "task_id": "aiml-p1-1",
@@ -497,7 +497,7 @@ ROADMAP_TASKS: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
     ),
 }
 
-LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
+LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict[str, Any], ...]]] = {
     "ai_ml_engineer": (
         {
             "skill": "PyTorch",
@@ -625,6 +625,132 @@ LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
                         "Disabling response caching",
                     ],
                     "correct_index": 1,
+                },
+            ],
+        },
+        {
+            "skill": "Python",
+            "summary": "Write clean Pythonic code using generators, type hints, async I/O, and vectorized NumPy.",
+            "resources": [
+                {"title": "Python Official Docs - Data Structures", "url": "https://docs.python.org/3/tutorial/datastructures.html"},
+            ],
+            "questions": [
+                {
+                    "id": "aiml-py-1",
+                    "prompt": "Why prefer a Python generator expression over a list comprehension for streaming large datasets?",
+                    "options": [
+                        "Generators yield items lazily one at a time, keeping memory usage constant",
+                        "Generators compile directly to CUDA kernels",
+                        "List comprehensions cannot iterate over files",
+                        "Generators automatically parallelize across GPUs",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "aiml-py-2",
+                    "prompt": "What bug occurs when using a mutable list `items=[]` as a Python default function argument?",
+                    "options": [
+                        "Python raises a SyntaxError on startup",
+                        "The same list object is shared across all calls that omit the argument",
+                        "The list is converted to a tuple automatically",
+                        "Garbage collection deletes the function",
+                    ],
+                    "correct_index": 1,
+                },
+                {
+                    "id": "aiml-py-3",
+                    "prompt": "Why use vectorized NumPy operations instead of nested Python `for` loops for cosine similarity?",
+                    "options": [
+                        "NumPy dispatches contiguous C/SIMD array routines without per-element Python overhead",
+                        "Python loops cannot multiply floating-point numbers",
+                        "NumPy skips floating-point precision completely",
+                        "Vectorization disables garbage collection permanently",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "FastAPI",
+            "summary": "Build typed async inference endpoints with Pydantic validation, timeouts, and clean error handling.",
+            "resources": [
+                {"title": "FastAPI Official User Guide", "url": "https://fastapi.tiangolo.com/tutorial/"},
+            ],
+            "questions": [
+                {
+                    "id": "aiml-fa-1",
+                    "prompt": "What does FastAPI return automatically when an incoming JSON body violates a Pydantic Field constraint?",
+                    "options": [
+                        "HTTP 200 OK with empty JSON",
+                        "HTTP 422 Unprocessable Entity with structured validation details",
+                        "HTTP 301 Permanent Redirect",
+                        "HTTP 500 Internal Server Error with raw stack trace",
+                    ],
+                    "correct_index": 1,
+                },
+                {
+                    "id": "aiml-fa-2",
+                    "prompt": "Why avoid blocking synchronous `time.sleep()` or heavy CPU loops directly inside an `async def` route?",
+                    "options": [
+                        "It stalls the single asyncio event loop, blocking concurrent requests",
+                        "FastAPI rejects `async def` functions with `sleep`",
+                        "It clears the Pydantic schema cache",
+                        "It forces HTTP/1.0 downgrade",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "aiml-fa-3",
+                    "prompt": "What is the role of `Depends()` in FastAPI routes?",
+                    "options": [
+                        "Compiling TypeScript frontend bundles",
+                        "Declarative dependency injection for shared auth, config, and DB sessions",
+                        "Automatically scaling Kubernetes pods",
+                        "Encrypting static CSS assets",
+                    ],
+                    "correct_index": 1,
+                },
+            ],
+        },
+        {
+            "skill": "Docker",
+            "summary": "Package reproducible ML inference services with slim multi-stage images, non-root users, and healthchecks.",
+            "resources": [
+                {"title": "Docker Official Getting Started Guide", "url": "https://docs.docker.com/get-started/"},
+            ],
+            "questions": [
+                {
+                    "id": "aiml-dk-1",
+                    "prompt": "Why copy `requirements.txt` and run `pip install` before `COPY . .` in a Dockerfile?",
+                    "options": [
+                        "To leverage Docker layer caching so code edits don't reinstall all packages",
+                        "Because Docker forbids copying Python files first",
+                        "To skip building the final image",
+                        "To expose port 8080 automatically",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "aiml-dk-2",
+                    "prompt": "Why include a `.dockerignore` file excluding `.venv`, `.git`, and `.env`?",
+                    "options": [
+                        "To speed up build context transfer and prevent leaking local secrets into image layers",
+                        "To delete unused containers automatically",
+                        "To enable GPU passthrough",
+                        "To replace `HEALTHCHECK` instructions",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "aiml-dk-3",
+                    "prompt": "What security risk does running a container as a non-root `USER` mitigate?",
+                    "options": [
+                        "Limits blast radius if an attacker achieves code execution inside the container",
+                        "Eliminates the need for HTTPS",
+                        "Prevents memory leaks in Python",
+                        "Compresses model weights by 50%",
+                    ],
+                    "correct_index": 0,
                 },
             ],
         },
@@ -759,6 +885,132 @@ LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
                 },
             ],
         },
+        {
+            "skill": "React",
+            "summary": "Build accessible, predictable React interfaces with clean state boundaries and memoized effects.",
+            "resources": [
+                {"title": "React Official Learn Guide", "url": "https://react.dev/learn"},
+            ],
+            "questions": [
+                {
+                    "id": "fsc-react-1",
+                    "prompt": "Why should list items in React use stable unique `key` props instead of array indexes when items reorder?",
+                    "options": [
+                        "Stable keys let React reconcile DOM nodes and preserve component state accurately",
+                        "Array indexes cause TypeScript syntax errors",
+                        "Keys encrypt component props in localStorage",
+                        "React refuses to render lists without numeric keys",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "fsc-react-2",
+                    "prompt": "What happens if an async `fetch` inside `useEffect` lacks an `AbortController` cleanup?",
+                    "options": [
+                        "Out-of-order responses after fast navigation can overwrite newer state or leak updates",
+                        "The browser blocks all future HTTP requests",
+                        "CSS Grid layouts stop responding",
+                        "React automatically retries 10 times",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "fsc-react-3",
+                    "prompt": "Why derive computed values during render instead of duplicating them into separate `useState`?",
+                    "options": [
+                        "It avoids stale sync bugs and eliminates redundant re-render cycles",
+                        "Derived variables cannot be passed as props",
+                        "`useState` only accepts numbers",
+                        "It disables browser event bubbling",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Node.js / FastAPI",
+            "summary": "Architect non-blocking backend APIs with schema validation, rate limits, and clean error contracts.",
+            "resources": [
+                {"title": "FastAPI Async & Concurrency Guide", "url": "https://fastapi.tiangolo.com/async/"},
+            ],
+            "questions": [
+                {
+                    "id": "fsc-api-1",
+                    "prompt": "Why enforce server-side request validation even when the frontend form already validates inputs?",
+                    "options": [
+                        "Clients can be bypassed directly via curl or tampered payloads",
+                        "Frontend validation slows down PostgreSQL indexes",
+                        "Browsers strip JSON headers on POST requests",
+                        "Server validation replaces HTTPS",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "fsc-api-2",
+                    "prompt": "What HTTP status code and header should a rate limiter return when a client exceeds its quota?",
+                    "options": [
+                        "200 OK with empty body",
+                        "429 Too Many Requests with a Retry-After header",
+                        "404 Not Found with Set-Cookie",
+                        "502 Bad Gateway",
+                    ],
+                    "correct_index": 1,
+                },
+                {
+                    "id": "fsc-api-3",
+                    "prompt": "Why use cursor-based pagination over large `OFFSET` pagination on high-write tables?",
+                    "options": [
+                        "Cursor pagination avoids scanning skipped rows and prevents duplicate/skipped items on inserts",
+                        "OFFSET queries are invalid in PostgreSQL",
+                        "Cursors automatically cache HTML templates",
+                        "OFFSET deletes old rows",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Docker",
+            "summary": "Orchestrate local and production services reliably with Compose, healthchecks, and isolated networks.",
+            "resources": [
+                {"title": "Docker Compose Official Docs", "url": "https://docs.docker.com/compose/"},
+            ],
+            "questions": [
+                {
+                    "id": "fsc-dk-1",
+                    "prompt": "In Docker Compose, why use `depends_on` with `condition: service_healthy` for a database?",
+                    "options": [
+                        "It waits until the database passes its healthcheck before starting the API container",
+                        "It shares host RAM directly without limits",
+                        "It merges both services into one container",
+                        "It disables volume persistence",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "fsc-dk-2",
+                    "prompt": "Why attach a named volume to a PostgreSQL container during local development?",
+                    "options": [
+                        "Data persists across container restarts and rebuilds",
+                        "Named volumes automatically deploy to AWS",
+                        "PostgreSQL cannot start without Docker Hub login",
+                        "It encrypts SQL queries in transit",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "fsc-dk-3",
+                    "prompt": "Why prefer `python:3.12-slim` or Alpine/distroless base images over full OS images?",
+                    "options": [
+                        "Smaller image footprint, faster CI pulls, and fewer OS CVEs",
+                        "Full OS images cannot run uvicorn",
+                        "Slim images include a built-in Redis server",
+                        "They bypass container port binding",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
     ),
     "data_analytics": (
         {
@@ -885,6 +1137,132 @@ LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
                         "The treatment group won by 100%",
                         "The dashboard chart needs a new axis",
                         "The database index is too fast",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Python",
+            "summary": "Automate reproducible ETL pipelines, statistical checks, and data quality alerts in Python.",
+            "resources": [
+                {"title": "Python Official Tutorial", "url": "https://docs.python.org/3/tutorial/"},
+            ],
+            "questions": [
+                {
+                    "id": "da-py-1",
+                    "prompt": "Why use `pathlib.Path` and context managers (`with open(...)`) in ETL scripts?",
+                    "options": [
+                        "Cross-platform path handling and guaranteed file descriptor cleanup on errors",
+                        "It converts CSV files into Parquet automatically",
+                        "It bypasses OS file permissions",
+                        "It increases CPU clock frequency",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "da-py-2",
+                    "prompt": "Why use `decimal.Decimal` or integer cents instead of `float` for financial revenue aggregations?",
+                    "options": [
+                        "Binary floats introduce rounding drift (e.g., 0.1 + 0.2 != 0.3) across sums",
+                        "Python floats cannot represent negative numbers",
+                        "Decimal disables SQL joins",
+                        "Floats cannot be serialized to JSON",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "da-py-3",
+                    "prompt": "What makes a daily analytics ingestion script idempotent?",
+                    "options": [
+                        "Re-running it for the same date partition produces the exact same rows without duplicates",
+                        "It appends duplicate rows on every retry",
+                        "It deletes the entire warehouse on failure",
+                        "It uses random sleep intervals",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Pandas & Polars",
+            "summary": "Transform multi-million row tables cleanly with lazy expressions, schema checks, and zero-copy ops.",
+            "resources": [
+                {"title": "Polars Official User Guide", "url": "https://docs.pola.rs/"},
+            ],
+            "questions": [
+                {
+                    "id": "da-pp-1",
+                    "prompt": "Why does Polars `scan_parquet().filter().select().collect()` outperform eager loading?",
+                    "options": [
+                        "Lazy query optimization applies predicate and projection pushdown before reading data",
+                        "Lazy frames skip all filtering conditions",
+                        "Eager loading cannot read Parquet files",
+                        "Polars uploads data to a remote server first",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "da-pp-2",
+                    "prompt": "In Pandas, why prefer vectorized `.str` / `.loc` operations over `df.iterrows()`?",
+                    "options": [
+                        "`iterrows()` allocates a Python Series per row, making it orders of magnitude slower",
+                        "`iterrows()` mutates column names randomly",
+                        "Vectorized ops drop missing values silently",
+                        "`iterrows()` only works on 2-column tables",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "da-pp-3",
+                    "prompt": "What should you validate immediately after a many-to-one DataFrame merge?",
+                    "options": [
+                        "Row count and key uniqueness to catch accidental fan-out duplicates",
+                        "Alphabetical order of column names",
+                        "Font size of exported PNG charts",
+                        "Whether index starts at 1",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "BI & Storytelling",
+            "summary": "Translate ambiguous metrics into decision-ready executive narratives and clear visual hierarchies.",
+            "resources": [
+                {"title": "Storytelling with Data - Core Principles", "url": "https://www.storytellingwithdata.com/"},
+            ],
+            "questions": [
+                {
+                    "id": "da-bi-1",
+                    "prompt": "Why pair a percentage lift (e.g., '+20% conversion') with absolute baseline volume in an executive report?",
+                    "options": [
+                        "Small denominators can produce huge percentage swings with negligible business impact",
+                        "Executives cannot read percentage signs",
+                        "Absolute numbers hide seasonality",
+                        "BI tools cannot plot percentages",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "da-bi-2",
+                    "prompt": "Which chart choice best communicates a monthly metric trend across 12 months?",
+                    "options": [
+                        "A 3D exploded pie chart",
+                        "A clean line chart with direct annotations on inflection points",
+                        "A scatter plot with no axis labels",
+                        "A radar chart",
+                    ],
+                    "correct_index": 1,
+                },
+                {
+                    "id": "da-bi-3",
+                    "prompt": "What is the hallmark of an actionable stakeholder dashboard?",
+                    "options": [
+                        "Each KPI links directly to a clear owner, target threshold, and next decision lever",
+                        "Packing 25+ unlabelled gauges onto one screen",
+                        "Using 10 bright rainbow colors per bar",
+                        "Updating data manually once a year",
                     ],
                     "correct_index": 0,
                 },
@@ -1021,6 +1399,132 @@ LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
                 },
             ],
         },
+        {
+            "skill": "Linux & Networking",
+            "summary": "Diagnose TCP/DNS flows, inspect sockets, and enforce host-level Linux permissions and firewalls.",
+            "resources": [
+                {"title": "Linux Journey - Networking & Permissions", "url": "https://linuxjourney.com/"},
+            ],
+            "questions": [
+                {
+                    "id": "sec-lin-1",
+                    "prompt": "Which command inspects active listening TCP/UDP sockets and owning processes on modern Linux?",
+                    "options": [
+                        "`ss -tulpn`",
+                        "`chmod 777`",
+                        "`cat /etc/hostname`",
+                        "`df -h`",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "sec-lin-2",
+                    "prompt": "Why is setting `chmod 777` on application config files a security anti-pattern?",
+                    "options": [
+                        "It grants read, write, and execute permissions to every local user on the system",
+                        "It disables SSH daemon startup",
+                        "It encrypts the file with an empty key",
+                        "It deletes the file on reboot",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "sec-lin-3",
+                    "prompt": "What happens during the TCP three-way handshake?",
+                    "options": [
+                        "SYN -> SYN-ACK -> ACK establishes connection sequence numbers",
+                        "GET -> POST -> 200 OK",
+                        "DNS -> ARP -> ICMP",
+                        "TLS -> JWT -> HMAC",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Python Scripting",
+            "summary": "Build safe security automation, log parsers, and scanners without command-injection flaws.",
+            "resources": [
+                {"title": "Python Security & Subprocess Best Practices", "url": "https://docs.python.org/3/library/subprocess.html"},
+            ],
+            "questions": [
+                {
+                    "id": "sec-py-1",
+                    "prompt": "Why avoid `subprocess.run(..., shell=True)` with untrusted user input?",
+                    "options": [
+                        "Shell metacharacters (`;`, `|`, `$()`) allow arbitrary OS command injection",
+                        "`shell=True` disables stdout capture",
+                        "Python refuses to run `subprocess` on Linux",
+                        "It converts strings to bytes",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "sec-py-2",
+                    "prompt": "Why use `hmac.compare_digest()` instead of `==` when verifying API signatures?",
+                    "options": [
+                        "Constant-time comparison prevents timing side-channel attacks",
+                        "`==` cannot compare hexadecimal strings",
+                        "`compare_digest` hashes the input with SHA-512",
+                        "It bypasses UTF-8 decoding",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "sec-py-3",
+                    "prompt": "Why use `secrets.token_urlsafe()` instead of `random.choice()` for generating session tokens?",
+                    "options": [
+                        "`secrets` uses the OS CSPRNG, whereas `random` is predictable Mersenne Twister",
+                        "`random` only works for floats",
+                        "`secrets` stores tokens in PostgreSQL",
+                        "`random` cannot generate 32-character strings",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Container Security",
+            "summary": "Harden container images, drop Linux capabilities, scan SBOMs/CVEs, and isolate runtime workloads.",
+            "resources": [
+                {"title": "OWASP Docker Security Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"},
+            ],
+            "questions": [
+                {
+                    "id": "sec-con-1",
+                    "prompt": "Why avoid mounting `/var/run/docker.sock` inside an untrusted application container?",
+                    "options": [
+                        "Access to the Docker socket grants effective root control over the host",
+                        "It blocks container DNS resolution",
+                        "It doubles image pull time",
+                        "It disables stdout logging",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "sec-con-2",
+                    "prompt": "What benefit do distroless or minimal base images provide in AppSec?",
+                    "options": [
+                        "Removing shells, package managers, and unused binaries sharply shrinks CVE and post-exploitation surface",
+                        "They run containers without a Linux kernel",
+                        "They automatically patch application SQL injection",
+                        "They store secrets inside image labels safely",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "sec-con-3",
+                    "prompt": "What is the role of an SBOM (Software Bill of Materials) in container CI?",
+                    "options": [
+                        "Inventories every OS and language dependency so newly disclosed CVEs can be traced rapidly",
+                        "Replaces TLS certificates on ingress",
+                        "Compresses container layers into ZIP archives",
+                        "Disables Kubernetes RBAC",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
     ),
     "product_devrel": (
         {
@@ -1152,10 +1656,136 @@ LEARNING_MODULES: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
                 },
             ],
         },
+        {
+            "skill": "JavaScript / TypeScript",
+            "summary": "Build ergonomic browser playgrounds, typed SDK clients, and resilient async developer tools.",
+            "resources": [
+                {"title": "MDN JavaScript & TypeScript Guide", "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"},
+            ],
+            "questions": [
+                {
+                    "id": "pdr-jsts-1",
+                    "prompt": "Why ship `.d.ts` type declarations with an open-source JavaScript SDK?",
+                    "options": [
+                        "Developers get instant IDE autocomplete, inline docs, and compile-time error checks",
+                        "It removes the need for a README",
+                        "It bypasses browser CORS rules",
+                        "It turns REST APIs into GraphQL",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "pdr-jsts-2",
+                    "prompt": "Why prefer `textContent` over `innerHTML` when rendering untrusted user input in a web demo?",
+                    "options": [
+                        "`textContent` treats input strictly as text, preventing DOM-based XSS injection",
+                        "`innerHTML` only works in Firefox",
+                        "`textContent` automatically applies CSS animations",
+                        "`innerHTML` strips whitespace",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "pdr-jsts-3",
+                    "prompt": "What does `Promise.allSettled()` solve when calling multiple independent APIs in a playground?",
+                    "options": [
+                        "It returns each call's outcome without rejecting everything if one call fails",
+                        "It executes requests sequentially one by one",
+                        "It retries failed requests infinitely",
+                        "It disables JSON parsing",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Public Speaking & Demos",
+            "summary": "Deliver crisp live coding demos, developer talks, and resilient fallback narratives under pressure.",
+            "resources": [
+                {"title": "Speaking.io - Technical Talk Preparation", "url": "https://speaking.io/"},
+            ],
+            "questions": [
+                {
+                    "id": "pdr-spk-1",
+                    "prompt": "What should you show in the first 60 seconds of a developer product demo?",
+                    "options": [
+                        "The concrete developer pain point and working end-state before diving into setup internals",
+                        "Ten slides of company org charts",
+                        "Reading `package.json` line by line",
+                        "Installing Node.js from scratch",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "pdr-spk-2",
+                    "prompt": "How do experienced DevRel speakers de-risk live coding on conference Wi-Fi?",
+                    "options": [
+                        "Prepare local mock/offline fallbacks, pre-staged git branches, and a backup screen recording",
+                        "Never test the demo beforehand",
+                        "Ask the audience to debug syntax live",
+                        "Use 8pt terminal font",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "pdr-spk-3",
+                    "prompt": "Why keep slide text minimal and code snippets large (24pt+) during technical talks?",
+                    "options": [
+                        "Audience members in the back can read code effortlessly while listening to your narrative",
+                        "Projectors reject slides with >20 words",
+                        "Small fonts disable syntax highlighting",
+                        "It shortens video upload times",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
+        {
+            "skill": "Product Analytics",
+            "summary": "Instrument developer onboarding funnels, Time-to-First-Call, and feature activation cohorts.",
+            "resources": [
+                {"title": "PostHog Product Analytics Guide", "url": "https://posthog.com/docs/product-analytics"},
+            ],
+            "questions": [
+                {
+                    "id": "pdr-pa-1",
+                    "prompt": "Which metric best measures real developer onboarding success for an API product?",
+                    "options": [
+                        "Percentage of signups completing a successful authenticated API call within 15 minutes",
+                        "Total homepage impressions",
+                        "Number of Discord emojis reacted",
+                        "GitHub repository file count",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "pdr-pa-2",
+                    "prompt": "Why track funnel drop-off between `api_key_created` and `first_200_response`?",
+                    "options": [
+                        "It pinpoints whether friction lies in auth headers, SDK installation, or docs clarity",
+                        "It increases API rate limits automatically",
+                        "It replaces unit tests",
+                        "It hides error logs from developers",
+                    ],
+                    "correct_index": 0,
+                },
+                {
+                    "id": "pdr-pa-3",
+                    "prompt": "Why avoid tracking raw PII (emails, API secrets) inside client-side analytics event properties?",
+                    "options": [
+                        "It violates privacy/compliance expectations and risks leaking credentials in telemetry logs",
+                        "Analytics tools cannot store strings",
+                        "It breaks CSS flexbox layouts",
+                        "It disables browser cookies",
+                    ],
+                    "correct_index": 0,
+                },
+            ],
+        },
     ),
 }
 
-CAPSTONE_PROJECTS: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
+CAPSTONE_PROJECTS: Final[dict[CareerTrackId, tuple[dict[str, Any], ...]]] = {
     "ai_ml_engineer": (
         {
             "project_id": "aiml-cap-1",
@@ -1363,7 +1993,7 @@ CAPSTONE_PROJECTS: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
     ),
 }
 
-STUDENT_OPPORTUNITIES: Final[tuple[dict, ...]] = (
+STUDENT_OPPORTUNITIES: Final[tuple[dict[str, Any], ...]] = (
     {
         "id": "opp-gsoc-2026",
         "title": "Google Summer of Code (GSoC) Open-Source Fellowship",
@@ -1454,7 +2084,7 @@ STUDENT_OPPORTUNITIES: Final[tuple[dict, ...]] = (
     },
 )
 
-INTERVIEW_QUESTIONS: Final[dict[CareerTrackId, tuple[dict, ...]]] = {
+INTERVIEW_QUESTIONS: Final[dict[CareerTrackId, tuple[dict[str, Any], ...]]] = {
     "ai_ml_engineer": (
         {
             "question_id": "aiml-iq-1",

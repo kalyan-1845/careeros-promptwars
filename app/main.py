@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -48,15 +49,20 @@ def _mount_static_ui(application: FastAPI) -> None:
 def create_app() -> FastAPI:
     """Construct and configure the CareerOS FastAPI application."""
     settings = get_settings()
+    is_prod = settings.app_env == "production"
     application = FastAPI(
         title=settings.app_name,
         version="1.0.0",
         description="End-to-end engineering career clarity, skilling, and placement OS.",
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
     )
 
     limiter = SlidingWindowRateLimiter(max_requests=settings.rate_limit_per_minute)
     application.state.rate_limiter = limiter
 
+    application.add_middleware(GZipMiddleware, minimum_size=1024)
     application.add_middleware(SecurityMiddleware, rate_limiter=limiter)
     application.add_middleware(
         CORSMiddleware,
