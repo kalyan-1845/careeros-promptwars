@@ -10,7 +10,7 @@
 careeros-promptwars/
 ├── app/
 │   ├── main.py                     # FastAPI factory, GZip, CORS, SecurityMiddleware & SPA serving
-│   ├── api/routes.py               # 14 FastAPI REST endpoints across all 8 blocks
+│   ├── api/routes.py               # 15 FastAPI REST endpoints across all 8 blocks + workspace sync
 │   ├── core/
 │   │   ├── cache.py                # Thread-safe bounded LRU TTL cache shared by external services
 │   │   ├── config.py               # Pydantic environment configuration & safe defaults
@@ -18,24 +18,32 @@ careeros-promptwars/
 │   │   └── security.py             # OWASP headers, PII scrubber, proxy-safe rate limiter & HMAC proofs
 │   ├── models/schemas.py           # Strict Pydantic v2 contracts & sanitized list validators
 │   └── services/
+│       ├── catalog/                # Split domain datasets (tracks, quizzes, projects, opps, jobs)
 │       ├── ai_agent.py             # Hybrid Gemini 2.5 Flash + TTL cache + deterministic fallback
-│       ├── career_data.py          # Curated 5-track taxonomy, 30 quiz modules (6/6 skills), projects & opps
+│       ├── career_data.py          # Backward-compatible facade re-exporting catalog modules
 │       ├── career_engine.py        # Track scoring, roadmaps, quiz grading, ATS & readiness
 │       ├── github_analyzer.py      # Live GitHub Proof-of-Work verifier + signed evidence tokens
 │       └── jd_matcher.py           # Job Description X-Ray + 7-day closing sprint generator
 ├── static/
+│   ├── fonts/                      # Self-hosted Latin WOFF2 fonts (zero external font origins)
+│   ├── js/
+│   │   ├── constants.js            # Track catalog metadata, personas & state schema defaults
+│   │   ├── core_logic.js           # Pure readiness, skill boundary & outreach logic (Node-tested)
+│   │   └── export_resume.js        # Markdown/HTML resume & portable Workspace JSON export/import
 │   ├── index.html                  # Semantic, keyboard-accessible 8-block SPA shell
-│   ├── styles.css                  # Responsive WCAG-aligned dark theme
-│   └── app.js                      # Zero-innerHTML DOM renderer, state graph & Markdown/HTML exports
+│   ├── styles.css                  # Responsive WCAG-aligned dark theme + local @font-face
+│   └── app.js                      # Zero-innerHTML DOM workspace orchestrator
 ├── tests/
+│   ├── js/core_logic.test.js       # Node built-in test runner unit suite for frontend math & logic
 │   ├── conftest.py                 # Isolated TestClient fixtures & rate-limit reset hooks
 │   ├── test_api.py                 # Integration, security, retry/429, privacy & a11y invariant tests
 │   ├── test_career_engine.py       # Unit tests for scoring, roadmaps, quizzes, ATS & readiness
 │   ├── test_github_analyzer.py     # Unit tests for GitHub REST client, URL safety, cache & fallback
 │   └── test_jd_matcher.py          # Unit tests for JD X-Ray lexicon extraction & 7-day sprints
-├── .github/workflows/ci.yml        # Automated GitHub Actions syntax & pytest CI pipeline
+├── .github/workflows/ci.yml        # Automated GitHub Actions (Node checks/tests + Python pytest)
 ├── Dockerfile                      # Hardened non-root Python 3.12 container with HEALTHCHECK
-└── requirements.txt
+├── requirements.txt                # Production runtime dependencies only
+└── requirements-dev.txt            # Development & test dependencies (includes pytest)
 ```
 
 ---
@@ -109,6 +117,7 @@ flowchart LR
 |---|---|---|
 | `GET` | `/api/health` | Service health check and Gemini/environment readiness status |
 | `GET` | `/api/tracks` | List supported CareerOS tracks and metadata |
+| `POST` | `/api/workspace/sync` | Single-roundtrip bootstrap sync (Roadmap, Quizzes, Projects, Opps & Jobs) |
 | `POST` | `/api/discover` | Block 1: Rank career tracks from `StudentProfileInput` |
 | `POST` | `/api/roadmap` | Block 2: Generate dynamic 4-phase `RoadmapResponse` |
 | `GET` | `/api/learn/{track_id}` | Block 3: Fetch learning modules & sanitized quizzes (no `correct_index`) |
@@ -143,7 +152,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 
 # 3. Install dependencies
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # 4. Configure environment (optional GEMINI_API_KEY; works out-of-the-box without one)
 cp .env.example .env
@@ -156,6 +165,7 @@ Open `http://localhost:8080` in your browser (or `http://localhost:8080/docs` fo
 ### Run the Test Suite
 ```bash
 pytest -v
+node --test tests/js/core_logic.test.js
 ```
 
 ---
@@ -197,12 +207,12 @@ gcloud run services update careeros \
 ## 7. Security, Testing & Accessibility Highlights
 
 - **Security (OWASP & Input Hardening)**:
-  - `SecurityMiddleware` injects `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and a strict `Content-Security-Policy`.
+  - `SecurityMiddleware` injects `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and a strict zero-external-origin `Content-Security-Policy` (`style-src 'self'`, `font-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`).
   - Per-IP `SlidingWindowRateLimiter` protects `/api/*` endpoints (returning HTTP `429` with `Retry-After: 60` when exceeded, while leaving `/api/health` exempt for Cloud Run probes).
   - Pydantic v2 validators strip ASCII control characters via `sanitize_text`, enforce strict field bounds (`weekly_hours` in `2..60`, `goal_timeline_weeks` in `4..52`, `answer_text` min/max lengths), quiz delivery strips `correct_index` server-side, and `/api/learn/quiz` + `/api/github/analyze` issue HMAC-SHA256 `evidence_token` proofs verified by `/api/agent/chat` so client state cannot forge quiz or GitHub badges (`completed_task_ids` and local session state remain `localStorage`-persisted in this database-free MVP; set `EVIDENCE_SIGNING_SECRET` when scaling across instances).
   - Container runs as unprivileged `appuser` (UID `10001`).
 - **Automated Testing & CI**:
-  - `tests/test_career_engine.py`, `tests/test_github_analyzer.py`, `tests/test_jd_matcher.py`, and `tests/test_api.py` provide full unit + FastAPI `TestClient` integration coverage across all 14 endpoints, Gemini `httpx` retry/429 handling, GitHub client guards/LRU eviction, boundary-safe JD/skill matching, PII scrubbing, cross-track isolation, production OpenAPI gating, OWASP/cache headers, and frontend `innerHTML`/SVG a11y invariants.
-  - `.github/workflows/ci.yml` runs Python bytecode compilation and `pytest -v` on every push and pull request to `main`.
+  - Python (`tests/test_career_engine.py`, `tests/test_github_analyzer.py`, `tests/test_jd_matcher.py`, `tests/test_api.py`) + Node.js (`tests/js/core_logic.test.js`) provide full unit + integration coverage across all 15 endpoints, Gemini `httpx` retry/429 handling, GitHub client guards/LRU eviction, boundary-safe JD/skill matching, PII scrubbing, cross-track isolation, workspace JSON validation, production OpenAPI gating, zero-external CSP headers, and frontend `innerHTML`/SVG a11y invariants.
+  - `.github/workflows/ci.yml` runs `node --check`, `node --test`, `python -m compileall`, and `pytest -v` on every push and pull request to `main`.
 - **Accessibility**:
   - Semantic HTML landmarks, keyboard-navigable workspace tabs, `aria-hidden="true"` on decorative SVGs, `aria-live` status updates, focus-visible indicators, `prefers-reduced-motion` support, and responsive layouts across desktop and mobile viewports.

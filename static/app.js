@@ -4,203 +4,39 @@
 "use strict";
 
 (() => {
-  const STORAGE_KEY = "careeros_state_v1";
-  const FETCH_TIMEOUT_MS = 15000;
-  const MAX_AGENT_MESSAGES = 40;
+  const Constants = window.CareerOSConstants;
+  const Logic = window.CareerOSLogic;
+  const ExportTools = window.CareerOSExport;
 
-  const TRACK_TASK_PREFIXES = {
-    ai_ml_engineer: ["aiml-"],
-    fullstack_cloud: ["fsc-", "fs-"],
-    data_analytics: ["da-"],
-    cybersecurity_engineer: ["sec-"],
-    product_devrel: ["pdr-", "devrel-"],
-  };
+  const {
+    STORAGE_KEY,
+    FETCH_TIMEOUT_MS,
+    TAB_ORDER,
+    MAX_AGENT_MESSAGES,
+    DEFAULT_TRACK_META,
+    SUGGESTED_INTERESTS,
+    SUGGESTED_SKILLS,
+    PERSONAS,
+    createDefaultState,
+  } = Constants;
 
-  const TAB_ORDER = [
-    "discover",
-    "roadmap",
-    "learn",
-    "projects",
-    "opportunities",
-    "identity",
-    "jobs",
-    "agent",
-  ];
-
-  const DEFAULT_TRACK_META = {
-    ai_ml_engineer: {
-      title: "AI & ML Systems Engineer",
-      tagline: "Build RAG pipelines, fine-tuned models, and production inference APIs",
-      core_skills: ["Python", "PyTorch", "RAG & Vector DBs", "FastAPI", "LLM Evaluation", "Docker"],
-    },
-    fullstack_cloud: {
-      title: "Full-Stack & Cloud Engineer",
-      tagline: "Ship scalable web apps, APIs, and cloud-native deployments",
-      core_skills: ["TypeScript", "React", "Node.js / FastAPI", "PostgreSQL", "Docker", "AWS / Cloud CI/CD"],
-    },
-    data_analytics: {
-      title: "Data & Analytics Engineer",
-      tagline: "Turn messy datasets into SQL pipelines, BI dashboards, and insights",
-      core_skills: ["SQL", "Python", "dbt / Data Modeling", "Pandas & Polars", "BI & Storytelling", "A/B Experimentation"],
-    },
-    cybersecurity_engineer: {
-      title: "Cybersecurity & AppSec Engineer",
-      tagline: "Secure applications, networks, and cloud infrastructure proactively",
-      core_skills: ["Linux & Networking", "OWASP Top 10", "Python Scripting", "Cloud IAM & Zero Trust", "SIEM & Threat Hunting", "Container Security"],
-    },
-    product_devrel: {
-      title: "Product Engineer & DevRel",
-      tagline: "Bridge developer tools, technical storytelling, and rapid product shipping",
-      core_skills: ["JavaScript / TypeScript", "API & SDK Design", "Technical Writing", "Public Speaking & Demos", "Open Source Community", "Product Analytics"],
-    },
-  };
-
-  const SUGGESTED_INTERESTS = [
-    "Generative AI",
-    "Backend APIs",
-    "Web Apps",
-    "Cloud & DevOps",
-    "Data Science",
-    "Cybersecurity",
-    "Open Source",
-    "Developer Tools",
-  ];
-
-  const SUGGESTED_SKILLS = [
-    "Python",
-    "JavaScript",
-    "FastAPI",
-    "React",
-    "SQL",
-    "Git",
-    "Docker",
-    "Linux",
-    "PyTorch",
-    "TypeScript",
-  ];
-
-  const PERSONAS = {
-    confused_2nd_year: {
-      label: "Confused 2nd Year",
-      studentName: "Aarav Sharma",
-      yearOfStudy: "2nd Year B.Tech",
-      weeklyHours: 10,
-      goalTimelineWeeks: 16,
-      interests: ["Generative AI", "Web Apps", "Open Source"],
-      currentSkills: ["Python", "HTML", "CSS", "Git"],
-      confusionNote:
-        "I see AI, web dev, and cybersecurity everywhere. I know basic Python and HTML, and feel overwhelmed on what to focus on for internships.",
-      activeTrackId: "ai_ml_engineer",
-      completedTaskIds: [],
-      verifiedSkills: [],
-      shippedProjects: [],
-      resumeBullets: [
-        "Built a CLI Python study tracker using JSON persistence for semester coursework.",
-      ],
-      opportunityStatuses: {},
-    },
-    ai_builder: {
-      label: "AI Builder Aiming for Internships",
-      studentName: "Diya Nair",
-      yearOfStudy: "3rd Year B.Tech",
-      weeklyHours: 16,
-      goalTimelineWeeks: 12,
-      interests: ["Generative AI", "Backend APIs", "Developer Tools"],
-      currentSkills: ["Python", "FastAPI", "SQL", "Git", "Prompt Engineering"],
-      confusionNote:
-        "I have built small LLM wrappers, now I want a structured path to land an AI/ML engineering internship with production projects.",
-      activeTrackId: "ai_ml_engineer",
-      completedTaskIds: [],
-      verifiedSkills: [],
-      shippedProjects: [],
-      resumeBullets: [
-        "Developed a FastAPI document Q&A prototype using vector search for 200+ PDF notes.",
-      ],
-      opportunityStatuses: {},
-    },
-    fullstack_final: {
-      label: "Full-Stack Final Year",
-      studentName: "Rohan Verma",
-      yearOfStudy: "4th Year B.Tech",
-      weeklyHours: 20,
-      goalTimelineWeeks: 8,
-      interests: ["Web Apps", "Cloud & DevOps", "Backend APIs"],
-      currentSkills: ["JavaScript", "React", "Node.js", "PostgreSQL", "Docker", "Git"],
-      confusionNote:
-        "Final year placements are here. I need to polish my ATS resume, close cloud deployment gaps, and ace technical interviews.",
-      activeTrackId: "fullstack_cloud",
-      completedTaskIds: [],
-      verifiedSkills: [],
-      shippedProjects: [],
-      resumeBullets: [
-        "Engineered a React + Node.js campus event platform serving 600+ active students.",
-        "Containerized backend services with Docker Compose to cut local onboarding time by 50%.",
-      ],
-      opportunityStatuses: {},
-    },
-  };
-
-  function createDefaultState() {
-    return {
-      activeTab: "discover",
-      activePersona: null,
-      studentName: "Student Builder",
-      yearOfStudy: "3rd Year B.Tech",
-      weeklyHours: 12,
-      goalTimelineWeeks: 12,
-      interests: ["Generative AI", "Backend APIs"],
-      currentSkills: ["Python", "Git", "SQL"],
-      confusionNote:
-        "I enjoy building apps with Python and want clarity on which track gives me the strongest internship odds in 12 weeks.",
-      activeTrackId: "ai_ml_engineer",
-      discovered: false,
-      discoverResponse: null,
-      roadmapData: null,
-      completedTaskIds: [],
-      learnModules: [],
-      selectedQuizSkill: null,
-      verifiedSkills: [],
-      githubProvenSkills: [],
-      evidenceTokens: [],
-      projectsData: [],
-      shippedProjects: [], // [{project_id, title, tech_stack, resume_bullet}]
-      opportunitiesData: [],
-      opportunityFilter: "All",
-      opportunityStatuses: {}, // { [oppId]: "Saved" | "Applied" | "Interviewing" }
-      resumeBullets: [
-        "Built a Python automation tool to organize class notes and deadlines.",
-      ],
-      atsResult: null,
-      jobsData: { questions: [], outreach_templates: [] },
-      selectedQuestionId: null,
-      practicedQuestions: [],
-      schemaVersion: 2,
-      agentActionHistory: [],
-      agentMessages: [
-        {
-          role: "agent",
-          text: "Welcome to CareerOS! I track your active career track, verified skills, roadmap milestones, shipped projects, and saved opportunities. Ask me what to prioritize next.",
-          mode: "deterministic_fallback",
-          readiness_score: 0,
-          suggested_actions: [
-            {
-              action_type: "navigate_tab",
-              label: "Run Track Discovery",
-              payload: "discover",
-            },
-            {
-              action_type: "navigate_tab",
-              label: "Inspect 4-Phase Roadmap",
-              payload: "roadmap",
-            },
-          ],
-        },
-      ],
-    };
-  }
+  const {
+    uniqueCaseInsensitive,
+    hasSkill,
+    normalizeSkill,
+    skillMatches,
+    getActiveTrackCompletedTaskIds,
+    computeReadinessBreakdown,
+    personalizeOutreachBody,
+    isSafeHttpUrl,
+    formatResumeSkillBadge,
+    validateImportedWorkspaceState,
+  } = Logic;
 
   let state = loadState();
   let trackCatalog = { ...DEFAULT_TRACK_META };
+  let pendingAgentAction = null;
+  let lastAgentTriggerEl = null;
 
   // ========================================================================
   // Persistence & Helpers
@@ -210,40 +46,11 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return base;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object") return base;
-      const safeTrack =
-        parsed.activeTrackId && DEFAULT_TRACK_META[parsed.activeTrackId]
-          ? parsed.activeTrackId
-          : base.activeTrackId;
-      const safeHours = Number(parsed.weeklyHours);
-      const safeTimeline = Number(parsed.goalTimelineWeeks);
-      return {
-        ...base,
-        ...parsed,
-        schemaVersion: 2,
-        activeTrackId: safeTrack,
-        weeklyHours: Number.isFinite(safeHours) ? Math.min(60, Math.max(2, Math.round(safeHours))) : base.weeklyHours,
-        goalTimelineWeeks: Number.isFinite(safeTimeline) ? Math.min(52, Math.max(4, Math.round(safeTimeline))) : base.goalTimelineWeeks,
-        interests: Array.isArray(parsed.interests) ? uniqueCaseInsensitive(parsed.interests) : base.interests,
-        currentSkills: Array.isArray(parsed.currentSkills) ? uniqueCaseInsensitive(parsed.currentSkills) : base.currentSkills,
-        completedTaskIds: Array.isArray(parsed.completedTaskIds) ? uniqueCaseInsensitive(parsed.completedTaskIds) : [],
-        verifiedSkills: Array.isArray(parsed.verifiedSkills) ? uniqueCaseInsensitive(parsed.verifiedSkills) : [],
-        githubProvenSkills: Array.isArray(parsed.githubProvenSkills) ? uniqueCaseInsensitive(parsed.githubProvenSkills) : [],
-        evidenceTokens: Array.isArray(parsed.evidenceTokens) ? parsed.evidenceTokens.filter((t) => typeof t === "string") : [],
-        shippedProjects: Array.isArray(parsed.shippedProjects) ? parsed.shippedProjects : [],
-        resumeBullets: Array.isArray(parsed.resumeBullets) ? parsed.resumeBullets : base.resumeBullets,
-        practicedQuestions: Array.isArray(parsed.practicedQuestions) ? parsed.practicedQuestions : [],
-        agentActionHistory: Array.isArray(parsed.agentActionHistory) ? parsed.agentActionHistory : [],
-        agentMessages:
-          Array.isArray(parsed.agentMessages) && parsed.agentMessages.length > 0
-            ? parsed.agentMessages.slice(-MAX_AGENT_MESSAGES)
-            : base.agentMessages,
-        opportunityStatuses:
-          parsed.opportunityStatuses && typeof parsed.opportunityStatuses === "object"
-            ? parsed.opportunityStatuses
-            : {},
-      };
+      return validateImportedWorkspaceState(
+        JSON.parse(raw),
+        createDefaultState,
+        DEFAULT_TRACK_META
+      );
     } catch {
       try {
         localStorage.removeItem(STORAGE_KEY);
@@ -271,64 +78,8 @@
       .map(([id]) => id);
   }
 
-  function uniqueCaseInsensitive(items) {
-    const seen = new Set();
-    const out = [];
-    for (const raw of items) {
-      const cleaned = String(raw || "").trim();
-      if (!cleaned) continue;
-      const key = cleaned.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(cleaned);
-      }
-    }
-    return out;
-  }
-
   function parseCsvList(raw) {
     return uniqueCaseInsensitive(String(raw || "").split(","));
-  }
-
-  const SHORT_SKILL_SYMBOLS = new Set(["c", "r"]);
-
-  function normalizeSkill(text) {
-    return String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
-  }
-
-  function escapeRegExp(text) {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  function isMatchablePart(part) {
-    return part.length >= 2 || SHORT_SKILL_SYMBOLS.has(part);
-  }
-
-  function tokenMatchesBoundary(haystack, needle) {
-    const h = normalizeSkill(haystack);
-    const n = normalizeSkill(needle);
-    if (!h || !n) return false;
-    if (h === n) return true;
-    const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(n)}($|[^a-z0-9])`);
-    return pattern.test(h);
-  }
-
-  function skillMatches(userSkill, targetSkill) {
-    const u = normalizeSkill(userSkill);
-    const t = normalizeSkill(targetSkill);
-    if (!u || !t) return false;
-    if (u === t) return true;
-    const parts = t.split(/[/&]/).map((p) => normalizeSkill(p)).filter(Boolean);
-    return parts.some((part) => {
-      if (u === part) return true;
-      if (isMatchablePart(part) && tokenMatchesBoundary(u, part)) return true;
-      return isMatchablePart(u) && isMatchablePart(part) && tokenMatchesBoundary(part, u);
-    });
-  }
-
-  function hasSkill(list, target) {
-    const t = normalizeSkill(target);
-    return (list || []).some((item) => normalizeSkill(item) === t);
   }
 
   function addSkillToState(skillName) {
@@ -347,24 +98,6 @@
       (DEFAULT_TRACK_META[trackId] && DEFAULT_TRACK_META[trackId].title) ||
       trackId
     );
-  }
-
-  function isSafeHttpUrl(rawUrl) {
-    try {
-      const parsed = new URL(String(rawUrl || ""), window.location.origin);
-      return parsed.protocol === "https:" || parsed.protocol === "http:";
-    } catch {
-      return false;
-    }
-  }
-
-  function escapeHtml(text) {
-    return String(text || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
   }
 
   function el(tag, className, text) {
@@ -422,24 +155,17 @@
         },
         signal: controller.signal,
       };
-      if (options.body) {
-        config.body = JSON.stringify(options.body);
-      }
+      if (options.body) config.body = JSON.stringify(options.body);
       const res = await fetch(url, config);
-      let data = null;
       const contentType = res.headers.get("content-type") || "";
-      if (contentType.includes("application/json")) {
-        data = await res.json();
-      } else {
-        const text = await res.text();
-        data = { message: text };
-      }
+      const data = contentType.includes("application/json")
+        ? await res.json()
+        : { message: await res.text() };
       if (!res.ok) {
         const detail =
           (data && (data.detail || data.message || data.error)) ||
           `Request failed (${res.status})`;
-        const msg = typeof detail === "string" ? detail : JSON.stringify(detail);
-        throw new Error(msg);
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
       }
       clearError();
       return data;
@@ -456,109 +182,27 @@
   // ========================================================================
   // Readiness Computation & Global UI Sync
   // ========================================================================
-  function getActiveTrackCompletedTaskIds() {
-    const completed = state.completedTaskIds || [];
-    const roadmap = state.roadmapData;
-    if (
-      roadmap &&
-      roadmap.track_id === state.activeTrackId &&
-      Array.isArray(roadmap.tasks) &&
-      roadmap.tasks.length > 0
-    ) {
-      const validIds = new Set(roadmap.tasks.map((t) => t.task_id));
-      return completed.filter((id) => validIds.has(id));
-    }
-    const prefixes = TRACK_TASK_PREFIXES[state.activeTrackId] || [];
-    if (prefixes.length === 0) return completed;
-    return completed.filter((id) =>
-      prefixes.some((prefix) => String(id).startsWith(prefix))
-    );
-  }
-
-  function countCoreOverlap(userItems, targetItems) {
-    const normUser = (userItems || []).map((s) => normalizeSkill(s)).filter(Boolean);
-    let hits = 0;
-    (targetItems || []).forEach((target) => {
-      const isHit = normUser.some((u) => skillMatches(u, target));
-      if (isHit) hits += 1;
-    });
-    return hits;
-  }
-
-  function roundHalfUp(numerator, denominator, weight) {
-    if (denominator <= 0 || numerator <= 0) return 0;
-    return Math.min(weight, Math.floor((numerator / denominator) * weight + 0.5));
-  }
-
-  function computeReadinessBreakdown() {
-    const meta = trackCatalog[state.activeTrackId] || DEFAULT_TRACK_META.ai_ml_engineer;
-    const coreSkills = Array.isArray(meta.core_skills) ? meta.core_skills : [];
-    const denom = Math.max(1, coreSkills.length);
-    const activeTasks = getActiveTrackCompletedTaskIds();
-
-    const selfHits = countCoreOverlap(state.currentSkills, coreSkills);
-    const quizHits = countCoreOverlap(state.verifiedSkills, coreSkills);
-    const gitHits = countCoreOverlap(state.githubProvenSkills, coreSkills);
-
-    const selfScore = roundHalfUp(selfHits, denom, 15);
-    const quizScore = roundHalfUp(quizHits, denom, 25);
-    const taskScore = roundHalfUp(Math.min(8, activeTasks.length), 8, 25);
-    const uniqueProjects = new Set(
-      (state.shippedProjects || [])
-        .map((p) => String((p && p.title) || "").trim().toLowerCase())
-        .filter(Boolean)
-    );
-    const projectScore = Math.min(35, uniqueProjects.size * 12 + Math.min(11, gitHits * 4));
-
-    const total = Math.max(0, Math.min(100, selfScore + quizScore + taskScore + projectScore));
-
-    let tier = "Exploring Foundations";
-    if (total >= 80) tier = "Internship & Placement Ready";
-    else if (total >= 55) tier = "Strong Momentum Builder";
-    else if (total >= 30) tier = "Active Track Execution";
-
-    return {
-      total,
-      tier,
-      segments: [
-        { label: "Self-Reported Skills (Awareness)", value: selfScore, max: 15 },
-        { label: "Quiz-Verified Mastery", value: quizScore, max: 25 },
-        { label: "Practical Roadmap Milestones", value: taskScore, max: 25 },
-        { label: "Project & GitHub Proof-of-Work", value: projectScore, max: 35 },
-      ],
-      assumptions: [
-        "Self-reported skills cap at 15/100; listing a skill never auto-completes practical milestones.",
-        "Quiz checks verify concept mastery (up to 25/100); roadmap deliverables add up to 25/100.",
-        "Shipped capstones and verified GitHub repositories carry the highest weight (up to 35/100).",
-      ],
-    };
-  }
-
   function updateAllSyncedViews() {
-    const breakdown = computeReadinessBreakdown();
+    const breakdown = computeReadinessBreakdown(state, trackCatalog);
     const pct = breakdown.total;
+    const activeTasks = getActiveTrackCompletedTaskIds(state);
 
-    // Header identity & telemetry
     document.getElementById("header-student-name").textContent =
       state.studentName || "Student Builder";
     document.getElementById("header-student-year").textContent =
       state.yearOfStudy || "3rd Year B.Tech";
-    document.getElementById("header-active-track").textContent = getTrackTitle(
-      state.activeTrackId
-    );
+    document.getElementById("header-active-track").textContent = getTrackTitle(state.activeTrackId);
 
     const ring = document.getElementById("header-readiness-ring");
     const circumference = 138.23;
     if (ring) {
       ring.style.strokeDashoffset = String(circumference - (pct / 100) * circumference);
-      ring.style.stroke =
-        pct >= 75 ? "#10B981" : pct >= 45 ? "#38BDF8" : "#818CF8";
+      ring.style.stroke = pct >= 75 ? "#10B981" : pct >= 45 ? "#38BDF8" : "#818CF8";
     }
     document.getElementById("header-readiness-pct").textContent = `${pct}%`;
 
     const bar = document.getElementById("header-readiness-bar");
     if (bar) bar.style.width = `${pct}%`;
-
     const pb = document.getElementById("header-readiness-progressbar");
     if (pb) pb.setAttribute("aria-valuenow", String(pct));
 
@@ -567,26 +211,20 @@
       state.verifiedSkills.length
     );
     document.getElementById("header-skills-total").textContent = `${state.currentSkills.length} total skills`;
-    const activeTasks = getActiveTrackCompletedTaskIds();
     document.getElementById("header-projects-shipped").textContent = String(
       state.shippedProjects.length
     );
     document.getElementById("header-tasks-done").textContent = `${activeTasks.length} roadmap tasks`;
 
-    // Persona active state
     document.querySelectorAll(".btn-persona").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.persona === state.activePersona);
     });
 
-    // Block 6 Resume Preview & Bullet Editor
     renderResumePreview();
     renderBulletEditor();
-
-    // Block 7 Readiness Breakdown & Outreach
     renderJobsBreakdown(breakdown);
     renderOutreachTemplates();
 
-    // Block 8 Agent Context Strip
     document.getElementById("agent-ctx-track").textContent = `Track: ${getTrackTitle(
       state.activeTrackId
     )}`;
@@ -604,28 +242,6 @@
   // ========================================================================
   // Accessible Tabs Navigation
   // ========================================================================
-  function switchTab(tabId, focusTab = false) {
-    const normalized = resolveTabId(tabId);
-    state.activeTab = normalized;
-
-    TAB_ORDER.forEach((id) => {
-      const tab = document.getElementById(`tab-${id}`);
-      const panel = document.getElementById(`panel-${id}`);
-      const isSelected = id === normalized;
-      if (tab) {
-        tab.setAttribute("aria-selected", isSelected ? "true" : "false");
-        tab.setAttribute("tabindex", isSelected ? "0" : "-1");
-        if (isSelected && focusTab) tab.focus();
-      }
-      if (panel) {
-        panel.hidden = !isSelected;
-      }
-    });
-
-    renderEcosystemGraph();
-    saveState();
-  }
-
   function resolveTabId(raw) {
     const val = String(raw || "").trim().toLowerCase();
     if (TAB_ORDER.includes(val)) return val;
@@ -640,14 +256,33 @@
     return "discover";
   }
 
+  function switchTab(tabId, focusTab = false) {
+    const normalized = resolveTabId(tabId);
+    state.activeTab = normalized;
+
+    TAB_ORDER.forEach((id) => {
+      const tab = document.getElementById(`tab-${id}`);
+      const panel = document.getElementById(`panel-${id}`);
+      const isSelected = id === normalized;
+      if (tab) {
+        tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+        tab.setAttribute("tabindex", isSelected ? "0" : "-1");
+        if (isSelected && focusTab) tab.focus();
+      }
+      if (panel) panel.hidden = !isSelected;
+    });
+
+    renderEcosystemGraph();
+    saveState();
+  }
+
   function setupTabs() {
     const tablist = document.getElementById("journey-tablist");
     if (!tablist) return;
 
     tablist.addEventListener("click", (event) => {
       const btn = event.target.closest('[role="tab"]');
-      if (!btn) return;
-      switchTab(btn.dataset.tab, false);
+      if (btn) switchTab(btn.dataset.tab, false);
     });
 
     tablist.addEventListener("keydown", (event) => {
@@ -655,14 +290,11 @@
       if (!current) return;
       const idx = TAB_ORDER.indexOf(current.dataset.tab);
       if (idx === -1) return;
-
       let nextIdx = null;
       if (event.key === "ArrowRight") nextIdx = (idx + 1) % TAB_ORDER.length;
-      else if (event.key === "ArrowLeft")
-        nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+      else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
       else if (event.key === "Home") nextIdx = 0;
       else if (event.key === "End") nextIdx = TAB_ORDER.length - 1;
-
       if (nextIdx !== null) {
         event.preventDefault();
         switchTab(TAB_ORDER[nextIdx], true);
@@ -682,10 +314,7 @@
         pill.classList.remove("health-pill--err");
         pill.classList.add("health-pill--ok");
       }
-      if (text) {
-        const modeLabel = data && data.gemini_configured ? "API + Gemini Live" : "API Ready";
-        text.textContent = modeLabel;
-      }
+      if (text) text.textContent = data && data.gemini_configured ? "API + Gemini Live" : "API Ready";
     } catch {
       if (pill) {
         pill.classList.remove("health-pill--ok");
@@ -705,12 +334,9 @@
           if (t && t.track_id) nextMap[t.track_id] = t;
         });
         trackCatalog = { ...DEFAULT_TRACK_META, ...nextMap };
-        if (!state.discoverResponse) {
-          renderCatalogPreviewCards(list);
-        }
+        if (!state.discoverResponse) renderCatalogPreviewCards(list);
       }
     } catch {
-      // Fallback to built-in track metadata if catalog fetch fails
       if (!state.discoverResponse) {
         const fallbackList = Object.entries(DEFAULT_TRACK_META).map(([track_id, meta]) => ({
           track_id,
@@ -777,6 +403,44 @@
     });
   }
 
+  function buildCatalogTrackCard(t) {
+    const isCurrent = t.track_id === state.activeTrackId;
+    const card = el("article", `glass-card track-rec-card${isCurrent ? " is-active-track" : ""}`);
+    const head = el("div", "track-rec-head");
+    const titleWrap = el("div");
+    titleWrap.appendChild(el("h3", "card-title", t.title || getTrackTitle(t.track_id)));
+    titleWrap.appendChild(el("p", "card-sub", t.tagline || ""));
+    head.appendChild(titleWrap);
+    if (isCurrent) head.appendChild(el("span", "badge badge--emerald", "Active Track"));
+    card.appendChild(head);
+
+    const meta = el("div", "track-meta-row");
+    if (t.avg_india_fresher_lpa) {
+      meta.appendChild(el("span", "badge badge--cyan", `Avg Fresher: ${t.avg_india_fresher_lpa}`));
+    }
+    if (t.demand_signal) meta.appendChild(el("span", "badge badge--indigo", t.demand_signal));
+    if (meta.childNodes.length > 0) card.appendChild(meta);
+
+    const skills = Array.isArray(t.core_skills) ? t.core_skills : [];
+    if (skills.length > 0) {
+      const cloud = el("div", "pill-cloud");
+      skills.forEach((s) => cloud.appendChild(el("span", "badge badge--cyan", s)));
+      card.appendChild(cloud);
+    }
+
+    const actions = el("div", "form-actions");
+    const btn = el(
+      "button",
+      `btn ${isCurrent ? "btn--emerald" : "btn--primary"} btn--sm`,
+      isCurrent ? "Active — Open Roadmap" : "Activate Track"
+    );
+    btn.type = "button";
+    btn.addEventListener("click", () => activateTrack(t.track_id, true));
+    actions.appendChild(btn);
+    card.appendChild(actions);
+    return card;
+  }
+
   function renderCatalogPreviewCards(tracks) {
     const container = document.getElementById("discover-tracks-list");
     const secWrap = document.getElementById("discover-secondary-section");
@@ -785,66 +449,16 @@
     if (secGrid) secGrid.replaceChildren();
 
     tracks.forEach((t, idx) => {
-      const isCurrent = t.track_id === state.activeTrackId;
-      const card = el(
-        "article",
-        `glass-card track-rec-card${isCurrent ? " is-active-track" : ""}`
-      );
-
-      const head = el("div", "track-rec-head");
-      const titleWrap = el("div");
-      titleWrap.appendChild(el("h3", "card-title", t.title || getTrackTitle(t.track_id)));
-      titleWrap.appendChild(el("p", "card-sub", t.tagline || ""));
-      head.appendChild(titleWrap);
-
-      if (isCurrent) {
-        head.appendChild(el("span", "badge badge--emerald", "Active Track"));
-      }
-      card.appendChild(head);
-
-      const meta = el("div", "track-meta-row");
-      if (t.avg_india_fresher_lpa) {
-        meta.appendChild(el("span", "badge badge--cyan", `Avg Fresher: ${t.avg_india_fresher_lpa}`));
-      }
-      if (t.demand_signal) {
-        meta.appendChild(el("span", "badge badge--indigo", t.demand_signal));
-      }
-      if (meta.childNodes.length > 0) card.appendChild(meta);
-
-      const skills = Array.isArray(t.core_skills) ? t.core_skills : [];
-      if (skills.length > 0) {
-        const cloud = el("div", "pill-cloud");
-        skills.forEach((s) => cloud.appendChild(el("span", "badge badge--cyan", s)));
-        card.appendChild(cloud);
-      }
-
-      const actions = el("div", "form-actions");
-      const btn = el(
-        "button",
-        `btn ${isCurrent ? "btn--emerald" : "btn--primary"} btn--sm`,
-        isCurrent ? "Active — Open Roadmap" : "Activate Track"
-      );
-      btn.type = "button";
-      btn.addEventListener("click", () => activateTrack(t.track_id, true));
-      actions.appendChild(btn);
-      card.appendChild(actions);
-
-      if (idx === 0 || !secGrid) {
-        container.appendChild(card);
-      } else {
-        secGrid.appendChild(card);
-      }
+      const card = buildCatalogTrackCard(t);
+      if (idx === 0 || !secGrid) container.appendChild(card);
+      else secGrid.appendChild(card);
     });
-
     if (secWrap) secWrap.hidden = tracks.length <= 1;
   }
 
   function buildDiscoverRecCard(rec) {
     const isCurrent = rec.track_id === state.activeTrackId;
-    const card = el(
-      "article",
-      `glass-card track-rec-card${isCurrent ? " is-active-track" : ""}`
-    );
+    const card = el("article", `glass-card track-rec-card${isCurrent ? " is-active-track" : ""}`);
 
     const head = el("div", "track-rec-head");
     const left = el("div");
@@ -867,9 +481,7 @@
       card.appendChild(bdRow);
     }
 
-    if (rec.why_it_fits) {
-      card.appendChild(el("p", "track-why", rec.why_it_fits));
-    }
+    if (rec.why_it_fits) card.appendChild(el("p", "track-why", rec.why_it_fits));
 
     const skillsWrap = el("div", "pill-cloud");
     (rec.matched_skills || []).forEach((s) =>
@@ -902,30 +514,23 @@
     const secWrap = document.getElementById("discover-secondary-section");
     const secGrid = document.getElementById("discover-secondary-grid");
 
-    const recs = (data && Array.isArray(data.recommendations)) ? data.recommendations : [];
+    const recs = data && Array.isArray(data.recommendations) ? data.recommendations : [];
     if (data && data.clarity_summary) {
       clarityCard.hidden = false;
       claritySummary.textContent = data.clarity_summary;
       recPill.textContent = `Top Fit: ${getTrackTitle(data.recommended_track)}`;
-      if (clarityAssumption) {
-        clarityAssumption.textContent = (recs[0] && recs[0].assumptions_note) || "";
-      }
+      if (clarityAssumption) clarityAssumption.textContent = (recs[0] && recs[0].assumptions_note) || "";
     } else {
       clarityCard.hidden = true;
     }
 
     container.replaceChildren();
     if (secGrid) secGrid.replaceChildren();
-
     recs.forEach((rec, idx) => {
       const card = buildDiscoverRecCard(rec);
-      if (idx === 0 || !secGrid) {
-        container.appendChild(card);
-      } else {
-        secGrid.appendChild(card);
-      }
+      if (idx === 0 || !secGrid) container.appendChild(card);
+      else secGrid.appendChild(card);
     });
-
     if (secWrap) secWrap.hidden = recs.length <= 1;
   }
 
@@ -1021,9 +626,7 @@
     updateAllSyncedViews();
     await loadTrackPipelineData();
     showToast(`Activated track: ${getTrackTitle(trackId)}`);
-    if (goToRoadmap) {
-      switchTab("roadmap", true);
-    }
+    if (goToRoadmap) switchTab("roadmap", true);
   }
 
   // ========================================================================
@@ -1038,7 +641,7 @@
           track_id: state.activeTrackId,
           current_skills: state.currentSkills,
           weekly_hours: state.weeklyHours,
-          completed_task_ids: getActiveTrackCompletedTaskIds(),
+          completed_task_ids: getActiveTrackCompletedTaskIds(state),
         },
       });
       state.roadmapData = data;
@@ -1049,6 +652,50 @@
     } finally {
       setLoading("roadmap-loading", false);
     }
+  }
+
+  function buildRoadmapPhaseColumn(phaseNum, phaseTitle, phaseTasks) {
+    const col = el("section", "glass-card phase-column");
+    const header = el("div", "phase-header");
+    header.appendChild(el("h3", "card-title", phaseTitle));
+    const doneCount = phaseTasks.filter(
+      (t) => t.completed || state.completedTaskIds.includes(t.task_id)
+    ).length;
+    header.appendChild(el("span", "badge badge--indigo", `${doneCount}/${phaseTasks.length}`));
+    col.appendChild(header);
+
+    if (phaseTasks.length === 0) {
+      col.appendChild(el("p", "card-sub", "No milestones in this phase."));
+      return col;
+    }
+
+    phaseTasks.forEach((task) => {
+      const checked = Boolean(task.completed) || state.completedTaskIds.includes(task.task_id);
+      const item = el("div", `task-item${checked ? " is-completed" : ""}`);
+      const cbId = `roadmap-task-${task.task_id}`;
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.id = cbId;
+      cb.className = "task-checkbox";
+      cb.checked = checked;
+      cb.addEventListener("change", () => toggleRoadmapTask(task, cb.checked));
+
+      const body = el("div", "task-body");
+      const label = el("label", "task-title-label", task.title);
+      label.setAttribute("for", cbId);
+      body.appendChild(label);
+      body.appendChild(el("p", "task-deliverable", task.deliverable));
+
+      const tags = el("div", "task-tags");
+      tags.appendChild(el("span", "badge badge--cyan", task.linked_skill));
+      tags.appendChild(el("span", "badge badge--amber", `${task.estimated_hours}h`));
+      body.appendChild(tags);
+
+      item.appendChild(cb);
+      item.appendChild(body);
+      col.appendChild(item);
+    });
+    return col;
   }
 
   function renderRoadmap(data) {
@@ -1063,62 +710,18 @@
 
     const grid = document.getElementById("roadmap-phases-grid");
     grid.replaceChildren();
-
     const phaseNames = {
       1: "Phase 1 · Foundations",
       2: "Phase 2 · Core Mastery",
       3: "Phase 3 · Applied Build",
       4: "Phase 4 · Launch & Hiring",
     };
-
     const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-    for (let phaseNum = 1; phaseNum <= 4; phaseNum++) {
+    for (let phaseNum = 1; phaseNum <= 4; phaseNum += 1) {
       const phaseTasks = tasks.filter((t) => t.phase === phaseNum);
-      const col = el("section", "glass-card phase-column");
-
-      const header = el("div", "phase-header");
-      header.appendChild(el("h3", "card-title", phaseNames[phaseNum] || `Phase ${phaseNum}`));
-      const doneCount = phaseTasks.filter(
-        (t) => t.completed || state.completedTaskIds.includes(t.task_id)
-      ).length;
-      header.appendChild(
-        el("span", "badge badge--indigo", `${doneCount}/${phaseTasks.length}`)
+      grid.appendChild(
+        buildRoadmapPhaseColumn(phaseNum, phaseNames[phaseNum] || `Phase ${phaseNum}`, phaseTasks)
       );
-      col.appendChild(header);
-
-      if (phaseTasks.length === 0) {
-        col.appendChild(el("p", "card-sub", "No milestones in this phase."));
-      } else {
-        phaseTasks.forEach((task) => {
-          const checked =
-            Boolean(task.completed) || state.completedTaskIds.includes(task.task_id);
-          const item = el("div", `task-item${checked ? " is-completed" : ""}`);
-
-          const cbId = `roadmap-task-${task.task_id}`;
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.id = cbId;
-          cb.className = "task-checkbox";
-          cb.checked = checked;
-          cb.addEventListener("change", () => toggleRoadmapTask(task, cb.checked));
-
-          const body = el("div", "task-body");
-          const label = el("label", "task-title-label", task.title);
-          label.setAttribute("for", cbId);
-          body.appendChild(label);
-          body.appendChild(el("p", "task-deliverable", task.deliverable));
-
-          const tags = el("div", "task-tags");
-          tags.appendChild(el("span", "badge badge--cyan", task.linked_skill));
-          tags.appendChild(el("span", "badge badge--amber", `${task.estimated_hours}h`));
-          body.appendChild(tags);
-
-          item.appendChild(cb);
-          item.appendChild(body);
-          col.appendChild(item);
-        });
-      }
-      grid.appendChild(col);
     }
   }
 
@@ -1144,21 +747,25 @@
   // ========================================================================
   // Block 3: Learn & Upskill
   // ========================================================================
+  function applyLearnModules(modules) {
+    state.learnModules = Array.isArray(modules) ? modules : [];
+    if (
+      state.learnModules.length > 0 &&
+      (!state.selectedQuizSkill ||
+        !state.learnModules.some((m) => m.skill === state.selectedQuizSkill))
+    ) {
+      state.selectedQuizSkill = state.learnModules[0].skill;
+    }
+    renderSkillGapMatrix();
+    renderLearnModules();
+    renderQuizPanel();
+  }
+
   async function loadLearnModules() {
     setLoading("learn-loading", true);
     try {
       const data = await apiFetch(`/api/learn/${encodeURIComponent(state.activeTrackId)}`);
-      state.learnModules = (data && Array.isArray(data.modules)) ? data.modules : [];
-      if (
-        state.learnModules.length > 0 &&
-        (!state.selectedQuizSkill ||
-          !state.learnModules.some((m) => m.skill === state.selectedQuizSkill))
-      ) {
-        state.selectedQuizSkill = state.learnModules[0].skill;
-      }
-      renderSkillGapMatrix();
-      renderLearnModules();
-      renderQuizPanel();
+      applyLearnModules(data && Array.isArray(data.modules) ? data.modules : []);
     } catch (err) {
       showError(`Learn modules error: ${err.message}`);
     } finally {
@@ -1237,11 +844,7 @@
       const head = el("div", "card-head-between");
       head.appendChild(el("h3", "card-title", mod.skill));
       head.appendChild(
-        el(
-          "span",
-          `badge ${isVerified ? "badge--emerald" : "badge--amber"}`,
-          isVerified ? "Verified" : "Needs Quiz"
-        )
+        el("span", `badge ${isVerified ? "badge--emerald" : "badge--amber"}`, isVerified ? "Verified" : "Needs Quiz")
       );
       card.appendChild(head);
       card.appendChild(el("p", "card-sub", mod.summary));
@@ -1272,7 +875,6 @@
       btn.addEventListener("click", () => selectQuizSkillAndFocus(mod.skill));
       actions.appendChild(btn);
       card.appendChild(actions);
-
       list.appendChild(card);
     });
   }
@@ -1297,22 +899,18 @@
 
     mod.questions.forEach((q, qIdx) => {
       const fieldset = el("fieldset", "quiz-question-fieldset");
-      const legend = el("legend", "", `Q${qIdx + 1}. ${q.prompt}`);
-      fieldset.appendChild(legend);
-
+      fieldset.appendChild(el("legend", "", `Q${qIdx + 1}. ${q.prompt}`));
       const optsWrap = el("div", "quiz-options-list");
       (q.options || []).forEach((optText, optIdx) => {
         const inputId = `quiz-q-${qIdx}-opt-${optIdx}`;
         const row = el("label", "quiz-option-row");
         row.setAttribute("for", inputId);
-
         const radio = document.createElement("input");
         radio.type = "radio";
         radio.name = `quiz_q_${qIdx}`;
         radio.id = inputId;
         radio.value = String(optIdx);
         if (optIdx === 0) radio.required = true;
-
         row.appendChild(radio);
         row.appendChild(el("span", "", optText));
         optsWrap.appendChild(row);
@@ -1328,7 +926,7 @@
     if (!mod) return;
 
     const answers = [];
-    for (let i = 0; i < mod.questions.length; i++) {
+    for (let i = 0; i < mod.questions.length; i += 1) {
       const selected = document.querySelector(`input[name="quiz_q_${i}"]:checked`);
       if (!selected) {
         showError(`Please select an answer for Question ${i + 1}.`);
@@ -1342,56 +940,45 @@
     try {
       const result = await apiFetch("/api/learn/quiz", {
         method: "POST",
-        body: {
-          track_id: state.activeTrackId,
-          skill_name: mod.skill,
-          answers,
-        },
+        body: { track_id: state.activeTrackId, skill_name: mod.skill, answers },
       });
-
-      const resultBox = document.getElementById("quiz-result-box");
-      resultBox.replaceChildren();
-      resultBox.hidden = false;
-
-      const top = el("div", "card-head-between");
-      top.appendChild(
-        el(
-          "strong",
-          "",
-          `Score: ${result.score_percent}% (${result.correct_count}/${result.total_questions})`
-        )
-      );
-      top.appendChild(
-        el(
-          "span",
-          `badge ${result.badge_unlocked ? "badge--emerald" : "badge--amber"}`,
-          result.badge_unlocked ? "Badge Unlocked!" : "Keep Practicing"
-        )
-      );
-      resultBox.appendChild(top);
-      resultBox.appendChild(el("p", "", result.feedback));
-      resultBox.appendChild(
-        el("p", "card-sub", `Next topic: ${result.next_recommended_topic}`)
-      );
-
-      if (result.badge_unlocked) {
-        if (!hasSkill(state.verifiedSkills, result.skill_name)) {
-          state.verifiedSkills = [...state.verifiedSkills, result.skill_name];
-        }
-        if (result.evidence_token && !state.evidenceTokens.includes(result.evidence_token)) {
-          state.evidenceTokens = [...state.evidenceTokens, result.evidence_token];
-        }
-        addSkillToState(result.skill_name);
-        populateDiscoverFormFromState();
-        renderSkillGapMatrix();
-        renderLearnModules();
-        updateAllSyncedViews();
-        showToast(`Verified Badge unlocked for ${result.skill_name}!`);
-      }
+      renderQuizResultBox(result);
     } catch (err) {
       showError(`Quiz grading failed: ${err.message}`);
     } finally {
       submitBtn.disabled = false;
+    }
+  }
+
+  function renderQuizResultBox(result) {
+    const resultBox = document.getElementById("quiz-result-box");
+    resultBox.replaceChildren();
+    resultBox.hidden = false;
+
+    const top = el("div", "card-head-between");
+    top.appendChild(
+      el("strong", "", `Score: ${result.score_percent}% (${result.correct_count}/${result.total_questions})`)
+    );
+    top.appendChild(
+      el("span", `badge ${result.badge_unlocked ? "badge--emerald" : "badge--amber"}`, result.badge_unlocked ? "Badge Unlocked!" : "Keep Practicing")
+    );
+    resultBox.appendChild(top);
+    resultBox.appendChild(el("p", "", result.feedback));
+    resultBox.appendChild(el("p", "card-sub", `Next topic: ${result.next_recommended_topic}`));
+
+    if (result.badge_unlocked) {
+      if (!hasSkill(state.verifiedSkills, result.skill_name)) {
+        state.verifiedSkills = [...state.verifiedSkills, result.skill_name];
+      }
+      if (result.evidence_token && !state.evidenceTokens.includes(result.evidence_token)) {
+        state.evidenceTokens = [...state.evidenceTokens, result.evidence_token];
+      }
+      addSkillToState(result.skill_name);
+      populateDiscoverFormFromState();
+      renderSkillGapMatrix();
+      renderLearnModules();
+      updateAllSyncedViews();
+      showToast(`Verified Badge unlocked for ${result.skill_name}!`);
     }
   }
 
@@ -1402,7 +989,7 @@
     setLoading("projects-loading", true);
     try {
       const data = await apiFetch(`/api/projects/${encodeURIComponent(state.activeTrackId)}`);
-      state.projectsData = (data && Array.isArray(data.projects)) ? data.projects : [];
+      state.projectsData = data && Array.isArray(data.projects) ? data.projects : [];
       renderProjects();
     } catch (err) {
       showError(`Projects error: ${err.message}`);
@@ -1418,24 +1005,17 @@
     (state.projectsData || []).forEach((proj) => {
       const isShipped = state.shippedProjects.some((p) => p.project_id === proj.project_id);
       const card = el("article", `glass-card project-card${isShipped ? " is-shipped" : ""}`);
-
       const top = el("div", "stack-col");
       const head = el("div", "card-head-between");
       head.appendChild(el("h3", "card-title", proj.title));
       head.appendChild(
-        el(
-          "span",
-          `badge ${isShipped ? "badge--emerald" : "badge--indigo"}`,
-          isShipped ? "Shipped · In Resume" : proj.difficulty
-        )
+        el("span", `badge ${isShipped ? "badge--emerald" : "badge--indigo"}`, isShipped ? "Shipped · In Resume" : proj.difficulty)
       );
       top.appendChild(head);
       top.appendChild(el("p", "card-sub", proj.impact_summary));
 
       const stackCloud = el("div", "pill-cloud");
-      (proj.tech_stack || []).forEach((tech) =>
-        stackCloud.appendChild(el("span", "badge badge--cyan", tech))
-      );
+      (proj.tech_stack || []).forEach((tech) => stackCloud.appendChild(el("span", "badge badge--cyan", tech)));
       top.appendChild(stackCloud);
 
       const delivList = el("ul", "project-deliverables");
@@ -1446,7 +1026,6 @@
       bulletBox.appendChild(el("strong", "", "Resume Bullet: "));
       bulletBox.appendChild(document.createTextNode(proj.resume_bullet || ""));
       top.appendChild(bulletBox);
-
       card.appendChild(top);
 
       const actions = el("div", "form-actions");
@@ -1465,7 +1044,6 @@
         viewBtn.addEventListener("click", () => switchTab("identity", true));
         actions.appendChild(viewBtn);
       }
-
       card.appendChild(actions);
       grid.appendChild(card);
     });
@@ -1490,9 +1068,7 @@
       populateDiscoverFormFromState();
       showToast(`Shipped "${proj.title}" & synced bullet to Block 6 Resume!`);
     } else {
-      state.shippedProjects = state.shippedProjects.filter(
-        (p) => p.project_id !== proj.project_id
-      );
+      state.shippedProjects = state.shippedProjects.filter((p) => p.project_id !== proj.project_id);
       if (proj.resume_bullet) {
         state.resumeBullets = state.resumeBullets.filter((b) => b !== proj.resume_bullet);
       }
@@ -1513,8 +1089,7 @@
       const data = await apiFetch(
         `/api/opportunities?track_id=${trackParam}&skills=${skillsParam}`
       );
-      state.opportunitiesData =
-        data && Array.isArray(data.opportunities) ? data.opportunities : [];
+      state.opportunitiesData = data && Array.isArray(data.opportunities) ? data.opportunities : [];
       renderOpportunities();
     } catch (err) {
       showError(`Opportunities error: ${err.message}`);
@@ -1540,15 +1115,11 @@
     });
     select.value = state.opportunityStatuses[opp.id] || "Not Tracked";
     select.addEventListener("change", () => {
-      if (select.value === "Not Tracked") {
-        delete state.opportunityStatuses[opp.id];
-      } else {
-        state.opportunityStatuses[opp.id] = select.value;
-      }
+      if (select.value === "Not Tracked") delete state.opportunityStatuses[opp.id];
+      else state.opportunityStatuses[opp.id] = select.value;
       updateAllSyncedViews();
       showToast(`Updated "${opp.title}" status: ${select.value}`);
     });
-
     statusRow.appendChild(label);
     statusRow.appendChild(select);
     return statusRow;
@@ -1557,7 +1128,6 @@
   function buildOpportunityCard(opp) {
     const card = el("article", "glass-card opportunity-card");
     const top = el("div", "stack-col");
-
     const head = el("div", "card-head-between");
     head.appendChild(el("h3", "card-title", opp.title));
     head.appendChild(el("span", "badge badge--emerald", `${opp.fit_score}% Fit`));
@@ -1568,7 +1138,6 @@
     meta.appendChild(el("span", "badge badge--amber", `Deadline: ${opp.deadline}`));
     meta.appendChild(el("span", "badge badge--cyan", opp.location));
     top.appendChild(meta);
-
     top.appendChild(el("p", "card-sub", opp.apply_hint));
 
     const matched = el("div", "pill-cloud");
@@ -1601,11 +1170,7 @@
     if (!categories.includes(state.opportunityFilter)) state.opportunityFilter = "All";
 
     categories.forEach((cat) => {
-      const btn = el(
-        "button",
-        `btn-chip${state.opportunityFilter === cat ? " is-selected" : ""}`,
-        cat
-      );
+      const btn = el("button", `btn-chip${state.opportunityFilter === cat ? " is-selected" : ""}`, cat);
       btn.type = "button";
       btn.addEventListener("click", () => {
         state.opportunityFilter = cat;
@@ -1618,7 +1183,6 @@
       state.opportunityFilter === "All"
         ? opps
         : opps.filter((o) => o.category === state.opportunityFilter);
-
     filtered.forEach((opp) => grid.appendChild(buildOpportunityCard(opp)));
   }
 
@@ -1640,7 +1204,6 @@
     state.resumeBullets.forEach((bullet, idx) => {
       const li = el("li", "bullet-editor-item");
       li.appendChild(el("span", "", bullet));
-
       const rmBtn = el("button", "btn btn--ghost btn--sm", "Remove");
       rmBtn.type = "button";
       rmBtn.setAttribute("aria-label", `Remove bullet ${idx + 1}`);
@@ -1651,24 +1214,6 @@
       li.appendChild(rmBtn);
       list.appendChild(li);
     });
-  }
-
-  function formatResumeSkillBadge(skill) {
-    if (hasSkill(state.githubProvenSkills, skill)) {
-      return { cls: "badge--emerald", label: `${skill} (GitHub-Proven)` };
-    }
-    if (hasSkill(state.verifiedSkills, skill)) {
-      return { cls: "badge--emerald", label: `${skill} (Quiz-Verified)` };
-    }
-    return { cls: "badge--cyan", label: `${skill} (Self-Reported)` };
-  }
-
-  function sanitizeMarkdownText(text) {
-    return String(text || "")
-      .replace(/[\r\n]+/g, " ")
-      .replace(/([\\`*_[\]<>|#])/g, "\\$1")
-      .replace(/^(\s*)[>+\-]/g, "$1\\$&")
-      .trim();
   }
 
   function renderResumePreview() {
@@ -1689,7 +1234,7 @@
     const skillsEl = document.getElementById("resume-preview-skills");
     skillsEl.replaceChildren();
     state.currentSkills.forEach((skill) => {
-      const badge = formatResumeSkillBadge(skill);
+      const badge = formatResumeSkillBadge(skill, state);
       skillsEl.appendChild(el("span", `badge ${badge.cls}`, badge.label));
     });
 
@@ -1697,20 +1242,13 @@
     projEl.replaceChildren();
     if (state.shippedProjects.length === 0) {
       projEl.appendChild(
-        el(
-          "li",
-          "",
-          "No shipped projects yet — mark any capstone as shipped in Block 4 to auto-sync here."
-        )
+        el("li", "", "No shipped projects yet — mark any capstone as shipped in Block 4 to auto-sync here.")
       );
     } else {
       state.shippedProjects.forEach((p) => {
         const li = document.createElement("li");
-        const strong = el("strong", "", `${p.title}: `);
-        li.appendChild(strong);
-        li.appendChild(
-          document.createTextNode(p.resume_bullet || (p.tech_stack || []).join(", "))
-        );
+        li.appendChild(el("strong", "", `${p.title}: `));
+        li.appendChild(document.createTextNode(p.resume_bullet || (p.tech_stack || []).join(", ")));
         projEl.appendChild(li);
       });
     }
@@ -1750,9 +1288,7 @@
 
   function renderAtsResults(data) {
     if (!data) return;
-    const card = document.getElementById("ats-results-card");
-    card.hidden = false;
-
+    document.getElementById("ats-results-card").hidden = false;
     document.getElementById("ats-score-value").textContent = `${data.ats_score}/100`;
     const atsBar = document.getElementById("ats-score-bar");
     if (atsBar) {
@@ -1786,7 +1322,6 @@
       top.appendChild(el("span", "badge badge--indigo", `Score: ${rev.score}/100`));
       top.appendChild(el("span", "badge badge--amber", rev.issue));
       box.appendChild(top);
-
       box.appendChild(el("p", "card-sub", `Original: ${rev.original}`));
       box.appendChild(el("p", "", `Suggested Rewrite: ${rev.improved}`));
 
@@ -1794,9 +1329,8 @@
       applyBtn.type = "button";
       applyBtn.addEventListener("click", () => {
         const idx = state.resumeBullets.indexOf(rev.original);
-        if (idx !== -1) {
-          state.resumeBullets[idx] = rev.improved;
-        } else if (!state.resumeBullets.includes(rev.improved)) {
+        if (idx !== -1) state.resumeBullets[idx] = rev.improved;
+        else if (!state.resumeBullets.includes(rev.improved)) {
           state.resumeBullets = [rev.improved, ...state.resumeBullets];
         }
         updateAllSyncedViews();
@@ -1805,114 +1339,6 @@
       box.appendChild(applyBtn);
       reviewsWrap.appendChild(box);
     });
-  }
-
-  function downloadFile(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
-
-  function exportResumeMarkdown() {
-    const safeName = sanitizeMarkdownText(state.studentName || "Student Builder");
-    const safeYear = sanitizeMarkdownText(state.yearOfStudy || "");
-    const safeTrack = sanitizeMarkdownText(getTrackTitle(state.activeTrackId));
-    const lines = [
-      `# ${safeName}`,
-      `**${safeYear}** | Target Track: **${safeTrack}**`,
-      "",
-    ];
-    if (state.atsResult && state.atsResult.linkedin_headline) {
-      lines.push(`> ${sanitizeMarkdownText(state.atsResult.linkedin_headline)}`, "");
-    }
-    lines.push("## Skills");
-    lines.push(
-      state.currentSkills.length > 0
-        ? state.currentSkills
-            .map((s) => sanitizeMarkdownText(formatResumeSkillBadge(s).label))
-            .join(" • ")
-        : "No skills added yet."
-    );
-    lines.push("", "## Shipped Projects");
-    if (state.shippedProjects.length === 0) {
-      lines.push("- No shipped projects added yet.");
-    } else {
-      state.shippedProjects.forEach((p) => {
-        const title = sanitizeMarkdownText(p.title);
-        const detail = sanitizeMarkdownText(p.resume_bullet || (p.tech_stack || []).join(", "));
-        lines.push(`- **${title}**: ${detail}`);
-      });
-    }
-    lines.push("", "## Impact & Experience Bullets");
-    if (state.resumeBullets.length === 0) {
-      lines.push("- No experience or proof bullets added yet.");
-    } else {
-      state.resumeBullets.forEach((b) => lines.push(`- ${sanitizeMarkdownText(b)}`));
-    }
-
-    downloadFile("careeros-resume.md", lines.join("\n"), "text/markdown;charset=utf-8");
-    showToast("Exported careeros-resume.md");
-  }
-
-  function exportResumeHtml() {
-    const safeName = escapeHtml(state.studentName || "Student Builder");
-    const safeMeta = escapeHtml(`${state.yearOfStudy} | ${getTrackTitle(state.activeTrackId)}`);
-    const safeHeadline =
-      state.atsResult && state.atsResult.linkedin_headline
-        ? `<p class="headline">${escapeHtml(state.atsResult.linkedin_headline)}</p>`
-        : "";
-    const skillsHtml = state.currentSkills
-      .map((s) => `<span class="skill">${escapeHtml(formatResumeSkillBadge(s).label)}</span>`)
-      .join(" ");
-    const projectsHtml = state.shippedProjects
-      .map(
-        (p) =>
-          `<li><strong>${escapeHtml(p.title)}:</strong> ${escapeHtml(
-            p.resume_bullet || (p.tech_stack || []).join(", ")
-          )}</li>`
-      )
-      .join("");
-    const bulletsHtml = state.resumeBullets
-      .map((b) => `<li>${escapeHtml(b)}</li>`)
-      .join("");
-
-    const doc = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<title>${safeName} — ATS Resume</title>
-<style>
-  body { font-family: Arial, Helvetica, sans-serif; color: #111827; max-width: 820px; margin: 36px auto; padding: 0 20px; line-height: 1.5; }
-  h1 { margin: 0 0 4px; font-size: 26px; }
-  .meta { color: #374151; margin: 0 0 8px; font-size: 14px; }
-  .headline { color: #0369a1; font-size: 14px; margin: 0 0 16px; }
-  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid #d1d5db; padding-bottom: 4px; margin-top: 22px; }
-  .skill { display: inline-block; background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 4px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 13px; }
-  ul { padding-left: 20px; }
-  li { margin-bottom: 6px; font-size: 14px; }
-</style>
-</head>
-<body>
-  <h1>${safeName}</h1>
-  <p class="meta">${safeMeta}</p>
-  ${safeHeadline}
-  <h2>Skills</h2>
-  <div>${skillsHtml}</div>
-  <h2>Shipped Projects</h2>
-  <ul>${projectsHtml || "<li>No shipped projects yet.</li>"}</ul>
-  <h2>Experience &amp; Proof Bullets</h2>
-  <ul>${bulletsHtml || "<li>No experience or proof bullets added yet.</li>"}</ul>
-</body>
-</html>`;
-
-    downloadFile("careeros-resume.html", doc, "text/html;charset=utf-8");
-    showToast("Exported careeros-resume.html");
   }
 
   // ========================================================================
@@ -1947,33 +1373,36 @@
     const assumptionsEl = document.getElementById("jobs-readiness-assumptions");
     if (assumptionsEl) {
       assumptionsEl.replaceChildren();
-      (breakdown.assumptions || []).forEach((note) => {
-        assumptionsEl.appendChild(el("li", "", note));
-      });
+      (breakdown.assumptions || []).forEach((note) => assumptionsEl.appendChild(el("li", "", note)));
     }
+  }
+
+  function normalizeOutreachTemplates(rawTemplates) {
+    if (Array.isArray(rawTemplates)) return rawTemplates;
+    if (rawTemplates && typeof rawTemplates === "object") {
+      const labelMap = { cold_dm: "Direct Cold DM", referral_note: "Warm Referral Note" };
+      return Object.entries(rawTemplates).map(([key, body]) => ({
+        title: labelMap[key] || key.replace(/_/g, " ").toUpperCase(),
+        body: String(body || ""),
+      }));
+    }
+    return [];
+  }
+
+  function applyJobsData(data) {
+    state.jobsData = {
+      questions: data && Array.isArray(data.questions) ? data.questions : [],
+      outreach_templates: normalizeOutreachTemplates(data ? data.outreach_templates : null),
+    };
+    renderInterviewQuestionSelector();
+    renderOutreachTemplates();
   }
 
   async function loadJobsData() {
     setLoading("jobs-loading", true);
     try {
       const data = await apiFetch(`/api/jobs/${encodeURIComponent(state.activeTrackId)}`);
-      const rawTemplates = data ? data.outreach_templates : null;
-      let normalizedTemplates = [];
-      if (Array.isArray(rawTemplates)) {
-        normalizedTemplates = rawTemplates;
-      } else if (rawTemplates && typeof rawTemplates === "object") {
-        const labelMap = { cold_dm: "Direct Cold DM", referral_note: "Warm Referral Note" };
-        normalizedTemplates = Object.entries(rawTemplates).map(([key, body]) => ({
-          title: labelMap[key] || key.replace(/_/g, " ").toUpperCase(),
-          body: String(body || ""),
-        }));
-      }
-      state.jobsData = {
-        questions: (data && Array.isArray(data.questions)) ? data.questions : [],
-        outreach_templates: normalizedTemplates,
-      };
-      renderInterviewQuestionSelector();
-      renderOutreachTemplates();
+      applyJobsData(data);
     } catch (err) {
       showError(`Jobs prep error: ${err.message}`);
     } finally {
@@ -2011,12 +1440,9 @@
     if (!q) return;
     document.getElementById("interview-question-category").textContent = q.category;
     document.getElementById("interview-question-prompt").textContent = q.prompt;
-
     const kwWrap = document.getElementById("interview-focus-keywords");
     kwWrap.replaceChildren();
-    (q.focus_keywords || []).forEach((kw) =>
-      kwWrap.appendChild(el("span", "badge badge--cyan", kw))
-    );
+    (q.focus_keywords || []).forEach((kw) => kwWrap.appendChild(el("span", "badge badge--cyan", kw)));
   }
 
   async function submitInterviewAnswer(event) {
@@ -2038,7 +1464,6 @@
           skills: state.currentSkills,
         },
       });
-
       if (!state.practicedQuestions.includes(res.question_id)) {
         state.practicedQuestions = [...state.practicedQuestions, res.question_id];
       }
@@ -2060,11 +1485,7 @@
     const top = el("div", "card-head-between");
     top.appendChild(el("strong", "", `Rubric Score: ${res.score}/100`));
     top.appendChild(
-      el(
-        "span",
-        `badge ${res.score >= 70 ? "badge--emerald" : "badge--amber"}`,
-        res.verdict
-      )
+      el("span", `badge ${res.score >= 70 ? "badge--emerald" : "badge--amber"}`, res.verdict)
     );
     box.appendChild(top);
 
@@ -2090,39 +1511,6 @@
     }
   }
 
-  function personalizeOutreachBody(templateBody) {
-    const recipient = document.getElementById("outreach-recipient").value.trim() || "Hiring Team";
-    const company = document.getElementById("outreach-company").value.trim() || "your team";
-    const studentName = state.studentName || "Student Builder";
-    const trackTitle = getTrackTitle(state.activeTrackId);
-    const topSkills = state.currentSkills.slice(0, 3).join(", ") || "Python & Problem Solving";
-    const topProject =
-      (state.shippedProjects[0] && state.shippedProjects[0].title) ||
-      `${trackTitle} Capstone`;
-
-    const replacements = {
-      name: studentName,
-      student_name: studentName,
-      recipient,
-      recruiter_or_founder: recipient,
-      connection: recipient,
-      company,
-      track: trackTitle,
-      skills: topSkills,
-      project: topProject,
-    };
-
-    return String(templateBody || "").replace(
-      /\{\{?\s*([a-z0-9_]+)\s*\}?\}/gi,
-      (_, key) => {
-        const k = key.toLowerCase();
-        return Object.prototype.hasOwnProperty.call(replacements, k)
-          ? replacements[k]
-          : k.replace(/_/g, " ");
-      }
-    );
-  }
-
   function renderOutreachTemplates() {
     const container = document.getElementById("outreach-templates-list");
     if (!container) return;
@@ -2134,12 +1522,22 @@
       return;
     }
 
+    const recipientInput = document.getElementById("outreach-recipient");
+    const companyInput = document.getElementById("outreach-company");
+    const outreachCtx = {
+      state,
+      trackCatalog,
+      trackTitle: getTrackTitle(state.activeTrackId),
+      recipient: recipientInput ? recipientInput.value : "",
+      company: companyInput ? companyInput.value : "",
+    };
+
     templates.forEach((tpl) => {
       const card = el("div", "outreach-card");
       const head = el("div", "card-head-between");
       head.appendChild(el("strong", "", tpl.title));
 
-      const personalized = personalizeOutreachBody(tpl.body);
+      const personalized = personalizeOutreachBody(tpl.body, outreachCtx);
       const copyBtn = el("button", "btn btn--ghost btn--sm", "Copy Message");
       copyBtn.type = "button";
       copyBtn.addEventListener("click", () => copyText(personalized, "Outreach message"));
@@ -2168,27 +1566,18 @@
     log.replaceChildren();
 
     state.agentMessages.forEach((msg) => {
-      const bubble = el(
-        "div",
-        `chat-msg ${msg.role === "user" ? "chat-msg--user" : "chat-msg--agent"}`
-      );
-
+      const bubble = el("div", `chat-msg ${msg.role === "user" ? "chat-msg--user" : "chat-msg--agent"}`);
       const meta = el("div", "chat-msg-meta");
-      meta.appendChild(
-        el("strong", "", msg.role === "user" ? state.studentName : "CareerOS Agent")
-      );
+      meta.appendChild(el("strong", "", msg.role === "user" ? state.studentName : "CareerOS Agent"));
       if (msg.role === "agent" && msg.mode) {
-        const modeClass =
-          msg.mode === "gemini_live" ? "badge--emerald" : "badge--indigo";
-        meta.appendChild(el("span", `badge ${modeClass}`, msg.mode));
-      }
-      if (msg.role === "agent" && typeof msg.readiness_score === "number") {
         meta.appendChild(
-          el("span", "badge badge--cyan", `Readiness: ${msg.readiness_score}%`)
+          el("span", `badge ${msg.mode === "gemini_live" ? "badge--emerald" : "badge--indigo"}`, msg.mode)
         );
       }
+      if (msg.role === "agent" && typeof msg.readiness_score === "number") {
+        meta.appendChild(el("span", "badge badge--cyan", `Readiness: ${msg.readiness_score}%`));
+      }
       bubble.appendChild(meta);
-
       bubble.appendChild(el("p", "chat-msg-text", msg.text));
 
       if (Array.isArray(msg.suggested_actions) && msg.suggested_actions.length > 0) {
@@ -2201,15 +1590,10 @@
         });
         bubble.appendChild(row);
       }
-
       log.appendChild(bubble);
     });
-
     log.scrollTop = log.scrollHeight;
   }
-
-  let pendingAgentAction = null;
-  let lastAgentTriggerEl = null;
 
   function recordAgentAction(action) {
     const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -2227,7 +1611,9 @@
     list.replaceChildren();
     const items = state.agentActionHistory || [];
     if (items.length === 0) {
-      list.appendChild(el("li", "", "No confirmed Agent actions yet. Click an action button above to review and confirm."));
+      list.appendChild(
+        el("li", "", "No confirmed Agent actions yet. Click an action button above to review and confirm.")
+      );
       return;
     }
     items.forEach((entry) => list.appendChild(el("li", "", entry)));
@@ -2293,8 +1679,7 @@
       case "generate_outreach": {
         switchTab("jobs", true);
         const prefersReduced =
-          window.matchMedia &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         document
           .getElementById("outreach-section")
           .scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth" });
@@ -2319,7 +1704,7 @@
     renderAgentMessages();
     if (fromQuickBar) switchTab("agent", false);
 
-    const activeTaskIds = getActiveTrackCompletedTaskIds();
+    const activeTaskIds = getActiveTrackCompletedTaskIds(state);
     setLoading("agent-loading", true);
     try {
       const res = await apiFetch("/api/agent/chat", {
@@ -2339,7 +1724,6 @@
           saved_opportunities: getSavedOpportunityIds(),
         },
       });
-
       state.agentMessages = [
         ...state.agentMessages,
         {
@@ -2361,7 +1745,7 @@
   }
 
   // ========================================================================
-  // Personas, Reset & Pipeline Orchestration
+  // Personas, Reset & Unified Pipeline Sync
   // ========================================================================
   async function applyPersona(personaKey) {
     const p = PERSONAS[personaKey];
@@ -2389,7 +1773,6 @@
     state.agentMessages = createDefaultState().agentMessages;
 
     hideDynamicResultPanels(true);
-
     populateDiscoverFormFromState();
     renderAgentMessages();
     renderAgentActionHistory();
@@ -2413,19 +1796,114 @@
     showToast("Demo state reset to clean defaults.");
   }
 
+  function applyWorkspaceSyncPayload(data) {
+    if (data.roadmap) {
+      state.roadmapData = data.roadmap;
+      renderRoadmap(data.roadmap);
+    }
+    const rawModules = Array.isArray(data.learn_modules)
+      ? data.learn_modules
+      : data.learn && Array.isArray(data.learn.modules)
+        ? data.learn.modules
+        : Array.isArray(data.modules)
+          ? data.modules
+          : [];
+    applyLearnModules(rawModules);
+
+    const rawProjects = Array.isArray(data.projects)
+      ? data.projects
+      : data.projects && Array.isArray(data.projects.projects)
+        ? data.projects.projects
+        : [];
+    state.projectsData = rawProjects;
+    renderProjects();
+
+    const rawOpps = Array.isArray(data.opportunities)
+      ? data.opportunities
+      : data.opportunities && Array.isArray(data.opportunities.opportunities)
+        ? data.opportunities.opportunities
+        : [];
+    state.opportunitiesData = rawOpps;
+    renderOpportunities();
+
+    applyJobsData(data.jobs || data.jobs_prep || {});
+    updateAllSyncedViews();
+  }
+
   async function loadTrackPipelineData() {
-    await Promise.all([
-      loadRoadmap(),
-      loadLearnModules(),
-      loadProjects(),
-      loadOpportunities(),
-      loadJobsData(),
-    ]);
+    const loaders = [
+      "roadmap-loading",
+      "learn-loading",
+      "projects-loading",
+      "opportunities-loading",
+      "jobs-loading",
+    ];
+    loaders.forEach((id) => setLoading(id, true));
+    try {
+      const data = await apiFetch("/api/workspace/sync", {
+        method: "POST",
+        body: {
+          track_id: state.activeTrackId,
+          current_skills: state.currentSkills,
+          weekly_hours: state.weeklyHours,
+          completed_task_ids: state.completedTaskIds,
+        },
+      });
+      applyWorkspaceSyncPayload(data || {});
+    } catch {
+      await Promise.all([
+        loadRoadmap(),
+        loadLearnModules(),
+        loadProjects(),
+        loadOpportunities(),
+        loadJobsData(),
+      ]);
+    } finally {
+      loaders.forEach((id) => setLoading(id, false));
+    }
   }
 
   // ========================================================================
   // Event Wiring & Bootstrap
   // ========================================================================
+  function bindWorkspacePortabilityEvents() {
+    const exportBtn = document.getElementById("btn-export-workspace");
+    const importBtn = document.getElementById("btn-import-workspace");
+    const importInput = document.getElementById("workspace-import-input");
+
+    if (exportBtn) {
+      exportBtn.addEventListener("click", () => {
+        ExportTools.exportWorkspaceJson(state);
+        showToast("Exported careeros-workspace.json");
+      });
+    }
+    if (importBtn && importInput) {
+      importBtn.addEventListener("click", () => importInput.click());
+      importInput.addEventListener("change", () => {
+        const file = importInput.files && importInput.files[0];
+        importInput.value = "";
+        if (!file) return;
+        ExportTools.importWorkspaceJsonFile(
+          file,
+          async (importedState) => {
+            state = importedState;
+            hideDynamicResultPanels(false);
+            populateDiscoverFormFromState();
+            if (state.discoverResponse) renderDiscoverResults(state.discoverResponse);
+            if (state.atsResult) renderAtsResults(state.atsResult);
+            renderAgentMessages();
+            renderAgentActionHistory();
+            switchTab(state.activeTab || "discover", false);
+            updateAllSyncedViews();
+            await loadTrackPipelineData();
+            showToast("Imported workspace JSON backup!");
+          },
+          (err) => showError(`Workspace import failed: ${err.message}`)
+        );
+      });
+    }
+  }
+
   function bindDiscoverAndRoadmapEvents() {
     document.getElementById("btn-dismiss-error").addEventListener("click", clearError);
     document.getElementById("btn-reset-demo").addEventListener("click", resetDemo);
@@ -2479,8 +1957,14 @@
     document.getElementById("btn-copy-pitch").addEventListener("click", () => {
       copyText(document.getElementById("ats-elevator-pitch").textContent, "Elevator pitch");
     });
-    document.getElementById("btn-export-md").addEventListener("click", exportResumeMarkdown);
-    document.getElementById("btn-export-html").addEventListener("click", exportResumeHtml);
+    document.getElementById("btn-export-md").addEventListener("click", () => {
+      ExportTools.exportResumeMarkdown(state, getTrackTitle(state.activeTrackId));
+      showToast("Exported careeros-resume.md");
+    });
+    document.getElementById("btn-export-html").addEventListener("click", () => {
+      ExportTools.exportResumeHtml(state, getTrackTitle(state.activeTrackId));
+      showToast("Exported careeros-resume.html");
+    });
 
     document.getElementById("interview-question-select").addEventListener("change", (e) => {
       state.selectedQuestionId = e.target.value;
@@ -2565,6 +2049,7 @@
 
   function bindEvents() {
     setupTabs();
+    bindWorkspacePortabilityEvents();
     bindDiscoverAndRoadmapEvents();
     bindIdentityAndJobsEvents();
     bindAgentAndProofEvents();
@@ -2574,7 +2059,7 @@
   // Connected 8-Node Ecosystem Graph, Live GitHub Proof & JD X-Ray
   // ========================================================================
   function renderEcosystemGraph() {
-    const activeTasks = getActiveTrackCompletedTaskIds();
+    const activeTasks = getActiveTrackCompletedTaskIds(state);
     const nodes = [
       { id: "discover", done: Boolean(state.discoverResponse) || state.currentSkills.length > 0 },
       { id: "roadmap", done: activeTasks.length > 0 },
@@ -2703,9 +2188,7 @@
     box.appendChild(el("p", "card-sub", res.recommendation));
 
     const grid = el("div", "github-repo-grid");
-    (res.repos || []).forEach((repo) => {
-      grid.appendChild(buildGitHubRepoCard(repo, res.evidence_token));
-    });
+    (res.repos || []).forEach((repo) => grid.appendChild(buildGitHubRepoCard(repo, res.evidence_token)));
     box.appendChild(grid);
   }
 

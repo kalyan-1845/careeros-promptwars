@@ -1,6 +1,6 @@
 """Pydantic v2 data contracts across all 8 CareerOS building blocks."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -383,3 +383,29 @@ class JdMatchResponse(BaseModel):
     tailored_bullets: list[str]
     seven_day_sprint: list[JdSprintDay]
     tailored_outreach: str
+
+
+class WorkspaceSyncRequest(BaseModel):
+    """Input for unified track workspace bootstrap across 5 pipeline blocks."""
+
+    track_id: CareerTrackId
+    current_skills: list[str] = Field(default_factory=list, max_length=25)
+    weekly_hours: int = Field(default=12, ge=2, le=60)
+    completed_task_ids: list[str] = Field(default_factory=list, max_length=60)
+
+    @field_validator("current_skills", "completed_task_ids")
+    @classmethod
+    def _clean_lists(cls, items: list[str]) -> list[str]:
+        """Sanitize skill and task identifier lists."""
+        return _sanitize_str_list(items, max_length=60)
+
+
+class WorkspaceSyncResponse(BaseModel):
+    """Unified bootstrap payload combining roadmap, modules, projects, opps, and jobs."""
+
+    track_id: CareerTrackId
+    roadmap: RoadmapResponse
+    modules: list[dict[str, Any]]
+    projects: list[dict[str, Any]]
+    opportunities: list[dict[str, Any]]
+    jobs: dict[str, Any]

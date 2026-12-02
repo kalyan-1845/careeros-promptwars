@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="CareerOS — From Career Confusion to Career Clarity. An end-to-end student career operating system from discovery to internships." />
   <title>CareerOS — From Career Confusion to Career Clarity</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -40,11 +37,14 @@
           </div>
         </div>
 
-        <div class="header-controls">
+        <div class="header-controls brand-actions">
           <div id="api-health-pill" class="health-pill" title="Backend API status">
             <span class="health-dot" aria-hidden="true"></span>
             <span id="api-health-text">Checking API...</span>
           </div>
+          <button type="button" id="btn-export-workspace" class="btn-ghost btn-sm">Export JSON</button>
+          <button type="button" id="btn-import-workspace" class="btn-ghost btn-sm">Import JSON</button>
+          <input type="file" id="workspace-import-input" accept="application/json,.json" hidden aria-label="Import workspace JSON backup" />
           <button type="button" id="btn-reset-demo" class="btn btn--ghost btn--sm">
             Reset Demo
           </button>
@@ -723,6 +723,9 @@
     </div>
   </footer>
 
+  <script src="/static/js/constants.js" defer></script>
+  <script src="/static/js/core_logic.js" defer></script>
+  <script src="/static/js/export_resume.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

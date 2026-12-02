@@ -652,13 +652,51 @@ def test_production_docs_disabled_and_frontend_a11y_security_invariants(
 
     root = Path(__file__).resolve().parent.parent
     html_text = (root / "static" / "index.html").read_text(encoding="utf-8")
-    js_text = (root / "static" / "app.js").read_text(encoding="utf-8")
+    js_files = [root / "static" / "app.js", *(root / "static" / "js").glob("*.js")]
+    for js_file in js_files:
+        assert "innerHTML" not in js_file.read_text(encoding="utf-8")
 
-    assert "innerHTML" not in js_text
+    assert "fonts.googleapis.com" not in html_text
+    assert "fonts.gstatic.com" not in html_text
     assert 'style="' not in html_text
     for svg_tag in re.findall(r"<svg\b[^>]*>", html_text):
         assert 'aria-hidden="true"' in svg_tag
     ids = re.findall(r'\bid="([^"]+)"', html_text)
     assert len(ids) == len(set(ids))
+
+    prod_reqs = (root / "requirements.txt").read_text(encoding="utf-8")
+    dev_reqs = (root / "requirements-dev.txt").read_text(encoding="utf-8")
+    assert "pytest" not in prod_reqs
+    assert "pytest" in dev_reqs
+
+
+def test_workspace_sync_and_zero_external_origin_csp(client: TestClient) -> None:
+    """Confirm unified workspace bootstrap returns all 5 blocks and CSP forbids external hosts."""
+    sync_resp = client.post(
+        "/api/workspace/sync",
+        json={
+            "track_id": "ai_ml_engineer",
+            "current_skills": ["Python", "FastAPI"],
+            "weekly_hours": 12,
+            "completed_task_ids": ["aiml-p1-1", "fs-p1-1"],
+        },
+    )
+    assert sync_resp.status_code == 200
+    payload = sync_resp.json()
+    assert payload["track_id"] == "ai_ml_engineer"
+    assert len(payload["roadmap"]["tasks"]) == 8
+    assert payload["roadmap"]["completion_percent"] == 12
+    assert len(payload["modules"]) == 6
+    assert len(payload["projects"]) >= 1
+    assert len(payload["opportunities"]) >= 1
+    assert len(payload["jobs"]["questions"]) >= 1
+
+    csp = sync_resp.headers.get("Content-Security-Policy", "")
+    assert "font-src 'self'" in csp
+    assert "style-src 'self'" in csp
+    assert "object-src 'none'" in csp
+    assert "fonts.googleapis.com" not in csp
+    assert "fonts.gstatic.com" not in csp
+
 
 

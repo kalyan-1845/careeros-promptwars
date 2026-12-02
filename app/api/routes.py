@@ -24,8 +24,11 @@ from app.models.schemas import (
     SkillQuizResult,
     SkillQuizSubmission,
     StudentProfileInput,
+    WorkspaceSyncRequest,
+    WorkspaceSyncResponse,
 )
 from app.services.ai_agent import career_agent_service
+from app.services.catalog import ROADMAP_TASKS
 from app.services.github_analyzer import github_analyzer_service
 from app.services.jd_matcher import analyze_jd_match
 from app.services.career_engine import (
@@ -176,3 +179,29 @@ async def match_job_description(req: JdMatchRequest) -> JdMatchResponse:
         return analyze_jd_match(req)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api_router.post("/workspace/sync", response_model=WorkspaceSyncResponse)
+async def sync_workspace(req: WorkspaceSyncRequest) -> WorkspaceSyncResponse:
+    """Return roadmap, modules, projects, opportunities, and interview prep in 1 call."""
+    try:
+        valid_task_ids = {t["task_id"] for t in ROADMAP_TASKS.get(req.track_id, ())}
+        track_done_ids = [
+            tid for tid in dict.fromkeys(req.completed_task_ids) if tid in valid_task_ids
+        ]
+        roadmap_req = RoadmapRequest(
+            track_id=req.track_id,
+            current_skills=req.current_skills,
+            weekly_hours=req.weekly_hours,
+            completed_task_ids=track_done_ids,
+        )
+        return WorkspaceSyncResponse(
+            track_id=req.track_id,
+            roadmap=build_roadmap(roadmap_req),
+            modules=get_learning_modules(req.track_id),
+            projects=get_projects(req.track_id),
+            opportunities=rank_opportunities(req.track_id, req.current_skills),
+            jobs=get_interview_prep(req.track_id),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

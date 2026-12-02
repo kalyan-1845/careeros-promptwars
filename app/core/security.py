@@ -197,17 +197,17 @@ class SecurityMiddleware(BaseHTTPMiddleware):
 
     @staticmethod
     def _apply_security_headers(response: Response) -> None:
-        """Inject defensive HTTP headers without breaking static or Google Fonts assets."""
+        """Inject defensive HTTP headers with strictly self-hosted asset directives."""
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "style-src 'self' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
-            "script-src 'self'; "
             "img-src 'self' data:; "
+            "style-src 'self'; "
+            "font-src 'self'; "
+            "script-src 'self'; "
             "connect-src 'self'; "
             "object-src 'none'; "
             "base-uri 'self'; "
