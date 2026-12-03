@@ -18,21 +18,25 @@ careeros-promptwars/
 │   │   └── security.py             # OWASP headers, PII scrubber, proxy-safe rate limiter & HMAC proofs
 │   ├── models/schemas.py           # Strict Pydantic v2 contracts & sanitized list validators
 │   └── services/
-│       ├── catalog/                # Split domain datasets (tracks, quizzes, projects, opps, jobs)
+│       ├── catalog/                # Split domain datasets (tracks, split quizzes, projects, opps, jobs)
 │       ├── ai_agent.py             # Hybrid Gemini 2.5 Flash + TTL cache + deterministic fallback
 │       ├── career_data.py          # Backward-compatible facade re-exporting catalog modules
-│       ├── career_engine.py        # Track scoring, roadmaps, quiz grading, ATS & readiness
+│       ├── career_engine.py        # Track scoring, roadmaps, quiz grading & readiness scorer
 │       ├── github_analyzer.py      # Live GitHub Proof-of-Work verifier + signed evidence tokens
+│       ├── identity_interview_engine.py # ATS scoring/rewrites & mock interview rubric evaluator
 │       └── jd_matcher.py           # Job Description X-Ray + 7-day closing sprint generator
 ├── static/
 │   ├── fonts/                      # Self-hosted Latin WOFF2 fonts (zero external font origins)
 │   ├── js/
 │   │   ├── constants.js            # Track catalog metadata, personas & state schema defaults
 │   │   ├── core_logic.js           # Pure readiness, skill boundary & outreach logic (Node-tested)
-│   │   └── export_resume.js        # Markdown/HTML resume & portable Workspace JSON export/import
+│   │   ├── export_resume.js        # Markdown/HTML resume & portable Workspace JSON export/import
+│   │   ├── ui_runtime.js           # Safe DOM primitives, tabs, telemetry, API client & notifications
+│   │   ├── blocks_discover_build.js # Blocks 1-4 UI (Discover, Roadmap, Quizzes, Build & GitHub Proof)
+│   │   └── blocks_career_agent.js  # Blocks 5-8 UI (Opportunities, ATS, Jobs/JD X-Ray & AI Agent)
 │   ├── index.html                  # Semantic, keyboard-accessible 8-block SPA shell
 │   ├── styles.css                  # Responsive WCAG-aligned dark theme + local @font-face
-│   └── app.js                      # Zero-innerHTML DOM workspace orchestrator
+│   └── app.js                      # Lean workspace coordinator, personas, sync & event bindings
 ├── tests/
 │   ├── js/core_logic.test.js       # Node built-in test runner unit suite for frontend math & logic
 │   ├── conftest.py                 # Isolated TestClient fixtures & rate-limit reset hooks

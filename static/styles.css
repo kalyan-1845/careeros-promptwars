@@ -805,8 +805,7 @@ textarea:focus {
 }
 
 .btn--sm,
-.btn-sm,
-.btn-compact {
+.btn-sm {
   padding: 0.44rem 0.82rem;
   font-size: 0.8rem;
   white-space: nowrap;
@@ -938,12 +937,6 @@ textarea:focus {
   background: rgba(251, 191, 36, 0.16);
   border-color: rgba(251, 191, 36, 0.4);
   color: #fde68a;
-}
-
-.badge--rose {
-  background: rgba(251, 113, 133, 0.18);
-  border-color: rgba(251, 113, 133, 0.42);
-  color: #fecdd3;
 }
 
 .pill-cloud {
@@ -1718,8 +1711,7 @@ textarea:focus {
   }
 
   .brand-actions .btn-sm,
-  .brand-actions .btn--sm,
-  .brand-actions .btn-compact {
+  .brand-actions .btn--sm {
     padding: 0.38rem 0.65rem;
     font-size: 0.76rem;
   }

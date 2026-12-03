@@ -118,27 +118,36 @@ class SlidingWindowRateLimiter:
         self._buckets: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
+    def _prune_bucket_locked(self, client_key: str, cutoff: float) -> deque[float] | None:
+        """Remove expired timestamps for client_key while holding self._lock."""
+        bucket = self._buckets.get(client_key)
+        if bucket is None:
+            return None
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if not bucket:
+            self._buckets.pop(client_key, None)
+            return None
+        return bucket
+
+    def _evict_oldest_bucket_if_full_locked(self) -> None:
+        """Evict the oldest tracked client bucket if capacity is reached under self._lock."""
+        if len(self._buckets) >= self.max_buckets:
+            oldest_key = next(iter(self._buckets))
+            self._buckets.pop(oldest_key, None)
+
     def allow_request(self, client_key: str, now: float | None = None) -> tuple[bool, int]:
         """Check whether the client is within its rate limit and return remaining quota."""
         current_time = now if now is not None else time.monotonic()
         cutoff = current_time - self.window_seconds
 
         with self._lock:
-            bucket = self._buckets.get(client_key)
-            if bucket is not None:
-                while bucket and bucket[0] <= cutoff:
-                    bucket.popleft()
-                if not bucket:
-                    self._buckets.pop(client_key, None)
-                    bucket = None
-
+            bucket = self._prune_bucket_locked(client_key, cutoff)
             if bucket is not None and len(bucket) >= self.max_requests:
                 return False, 0
 
             if bucket is None:
-                if len(self._buckets) >= self.max_buckets:
-                    oldest_key = next(iter(self._buckets))
-                    self._buckets.pop(oldest_key, None)
+                self._evict_oldest_bucket_if_full_locked()
                 bucket = deque()
                 self._buckets[client_key] = bucket
 

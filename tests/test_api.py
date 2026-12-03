@@ -699,4 +699,38 @@ def test_workspace_sync_and_zero_external_origin_csp(client: TestClient) -> None
     assert "fonts.gstatic.com" not in csp
 
 
+def test_code_quality_complexity_and_modularity_gates() -> None:
+    """Enforce modular file sizes, bounded cyclomatic branches, docstrings, and clean markers."""
+    import ast
+    from pathlib import Path
+    import re
+
+    root = Path(__file__).resolve().parent.parent
+    branch_nodes = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.IfExp)
+
+    for py_file in sorted((root / "app").rglob("*.py")):
+        src = py_file.read_text(encoding="utf-8")
+        lines = src.splitlines()
+        assert len(lines) <= 550, f"{py_file} exceeds 550 lines ({len(lines)})"
+        tree = ast.parse(src)
+        if py_file.name != "__init__.py":
+            assert ast.get_docstring(tree), f"Missing module docstring in {py_file}"
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                assert (node.end_lineno - node.lineno + 1) <= 50, f"Long function {py_file}:{node.name}"
+                assert ast.get_docstring(node), f"Missing docstring {py_file}:{node.name}"
+                branches = sum(1 for sub in ast.walk(node) if isinstance(sub, branch_nodes))
+                assert branches <= 7, f"High branching ({branches}) in {py_file}:{node.name}"
+                assert node.returns is not None or node.name == "__init__", (
+                    f"Missing return hint {py_file}:{node.name}"
+                )
+
+    for js_file in [root / "static" / "app.js", *(root / "static" / "js").glob("*.js")]:
+        js_lines = js_file.read_text(encoding="utf-8").splitlines()
+        assert len(js_lines) <= 660, f"{js_file} exceeds 660 lines ({len(js_lines)})"
+        for marker in ("TODO", "FIXME", "XXX", "console.log(", "debugger"):
+            assert marker not in "\n".join(js_lines), f"Found {marker} in {js_file}"
+
+
+
 

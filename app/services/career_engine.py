@@ -1,20 +1,13 @@
 """Pure domain logic across all CareerOS engineering and career modules."""
 
 import math
-import re
 from typing import Any
 
 from app.core.matching import contains_token, normalize_skill, skill_matches
 from app.core.security import sign_evidence_token
-
 from app.models.schemas import (
-    AtsBulletRewrite,
-    AtsScoreRequest,
-    AtsScoreResponse,
     CareerTrackId,
     DiscoverResponse,
-    InterviewEvalRequest,
-    InterviewEvalResponse,
     RoadmapRequest,
     RoadmapResponse,
     RoadmapTask,
@@ -25,35 +18,17 @@ from app.models.schemas import (
 )
 from app.services.career_data import (
     CAPSTONE_PROJECTS,
-    INTERVIEW_QUESTIONS,
     LEARNING_MODULES,
-    OUTREACH_TEMPLATES,
     ROADMAP_TASKS,
     STUDENT_OPPORTUNITIES,
     TRACK_CATALOG,
     TRACK_IDS,
 )
-
-_ACTION_VERBS = frozenset({
-    "architected",
-    "automated",
-    "built",
-    "created",
-    "designed",
-    "developed",
-    "eliminated",
-    "engineered",
-    "implemented",
-    "improved",
-    "launched",
-    "led",
-    "modeled",
-    "optimized",
-    "reduced",
-    "shipped",
-    "streamlined",
-})
-_METRIC_RE = re.compile(r"(\d+%|\d+x|\d+\+|\b\d+\s*(?:ms|s|sec|minutes?|hrs?|hours?|users?|pdfs?|requests?|repos?))", re.I)
+from app.services.identity_interview_engine import (
+    evaluate_ats_identity as evaluate_ats_identity,
+    evaluate_interview_answer as evaluate_interview_answer,
+    get_interview_prep as get_interview_prep,
+)
 
 
 def _token_overlap(user_items: list[str], target_items: list[str]) -> tuple[list[str], list[str]]:
@@ -251,138 +226,6 @@ def rank_opportunities(track_id: CareerTrackId | None, skills: list[str]) -> lis
 
     ranked.sort(key=lambda item: item["fit_score"], reverse=True)
     return ranked
-
-
-def _review_single_bullet(bullet: str, track_skills: list[str]) -> AtsBulletRewrite:
-    """Critique a single resume bullet and produce a metric-oriented rewrite."""
-    words = bullet.strip().split()
-    first_word = words[0].lower().rstrip(",.:;") if words else ""
-    has_verb = first_word in _ACTION_VERBS
-    has_metric = bool(_METRIC_RE.search(bullet))
-    has_len = len(words) >= 8
-
-    score = 35 + (25 if has_verb else 0) + (25 if has_metric else 0) + (15 if has_len else 0)
-    issues: list[str] = []
-    if not has_verb:
-        issues.append("start with a strong engineering action verb")
-    if not has_metric:
-        issues.append("add quantified impact (%, ms, or scale)")
-    if not has_len:
-        issues.append("specify tech stack and outcome")
-
-    issue_text = "Strong bullet." if not issues else "Needs improvement: " + "; ".join(issues) + "."
-    core_hint = track_skills[0] if track_skills else "Python"
-    cleaned_body = bullet.strip().rstrip(".")
-    if not has_verb:
-        cleaned_body = f"Engineered {cleaned_body[0].lower() + cleaned_body[1:] if cleaned_body else 'feature'}"
-    improved = (
-        cleaned_body
-        if has_metric
-        else f"{cleaned_body} using {core_hint} (add your measured result, e.g., [X% latency reduction / N users served])"
-    )
-    if not improved.endswith("."):
-        improved += "."
-    return AtsBulletRewrite(original=bullet, improved=improved, score=min(100, score), issue=issue_text)
-
-
-def evaluate_ats_identity(req: AtsScoreRequest) -> AtsScoreResponse:
-    """Score resume bullets, identify missing ATS keywords, and draft headline & pitch."""
-    valid_id = _validate_track(req.track_id)
-    meta = TRACK_CATALOG[valid_id]
-    core_skills: list[str] = meta["core_skills"]
-
-    combined_evidence = [*req.skills, *req.shipped_projects, *req.bullets]
-    _, missing_keywords = _token_overlap(combined_evidence, core_skills)
-    reviews = [_review_single_bullet(b, core_skills) for b in req.bullets]
-
-    coverage_ratio = (len(core_skills) - len(missing_keywords)) / max(1, len(core_skills))
-    avg_bullet = sum(r.score for r in reviews) / len(reviews) if reviews else 55.0
-    project_bonus = min(15, len(req.shipped_projects) * 5)
-    ats_score = max(20, min(99, round(avg_bullet * 0.6 + coverage_ratio * 25 + project_bonus)))
-
-    top_skills = ", ".join((req.skills or core_skills)[:3])
-    headline = f"{req.student_name} | Aspiring {meta['title']} | {top_skills} | Building Production Systems"
-    if req.shipped_projects:
-        project_phrase = f"recently built {req.shipped_projects[0]} and focus on tested, reliable delivery"
-    else:
-        project_phrase = f"am actively developing my portfolio for {meta['title']} roles"
-    pitch = (
-        f"Hi, I'm {req.student_name}, focusing on {meta['title']}. "
-        f"I work with {top_skills} and {project_phrase}. "
-        f"I'm excited to bring execution ownership to an engineering internship team."
-    )
-    return AtsScoreResponse(
-        ats_score=ats_score,
-        linkedin_headline=headline,
-        elevator_pitch=pitch,
-        bullet_reviews=reviews,
-        missing_keywords=missing_keywords,
-    )
-
-
-def get_interview_prep(track_id: CareerTrackId) -> dict[str, Any]:
-    """Return mock interview prompts (without sample answers) and outreach templates."""
-    valid_id = _validate_track(track_id)
-    questions = [
-        {
-            "question_id": q["question_id"],
-            "category": q["category"],
-            "prompt": q["prompt"],
-            "focus_keywords": list(q["focus_keywords"]),
-        }
-        for q in INTERVIEW_QUESTIONS[valid_id]
-    ]
-    return {
-        "track_id": valid_id,
-        "track_title": TRACK_CATALOG[valid_id]["title"],
-        "questions": questions,
-        "outreach_templates": dict(OUTREACH_TEMPLATES[valid_id]),
-    }
-
-
-def evaluate_interview_answer(req: InterviewEvalRequest) -> InterviewEvalResponse:
-    """Evaluate a mock interview answer on keyword coverage, depth, and structure."""
-    valid_id = _validate_track(req.track_id)
-    question = next(
-        (q for q in INTERVIEW_QUESTIONS[valid_id] if q["question_id"] == req.question_id),
-        None,
-    )
-    if question is None:
-        raise ValueError(f"Question '{req.question_id}' not found in track '{valid_id}'.")
-
-    answer_l = req.answer_text.lower()
-    keywords: list[str] = question["focus_keywords"]
-    hits = [kw for kw in keywords if kw in answer_l]
-    word_count = len(req.answer_text.split())
-    has_metric_or_tradeoff = bool(_METRIC_RE.search(answer_l)) or any(
-        term in answer_l for term in ("tradeoff", "trade-off", "latency", "because", "therefore", "fallback")
-    )
-
-    kw_score = round((len(hits) / max(1, len(keywords))) * 55)
-    depth_score = min(30, round((word_count / 45) * 30))
-    clarity_score = 15 if has_metric_or_tradeoff else 5
-    score = max(15, min(98, kw_score + depth_score + clarity_score))
-
-    verdict = "Strong Hire Signal" if score >= 75 else ("Promising — Needs Depth" if score >= 50 else "Needs Structure")
-    strengths = [
-        f"Covered {len(hits)}/{len(keywords)} key engineering signals ({', '.join(hits[:4]) or 'baseline intuition'})."
-    ]
-    if word_count >= 35:
-        strengths.append("Provided a substantive explanation rather than a one-liner.")
-    improvements = [
-        f"Mention missing concepts: {', '.join([k for k in keywords if k not in hits][:3])}."
-    ] if len(hits) < 4 else []
-    if not has_metric_or_tradeoff:
-        improvements.append("Add explicit engineering trade-offs, latency/cost numbers, or failure fallbacks.")
-
-    return InterviewEvalResponse(
-        question_id=req.question_id,
-        score=score,
-        verdict=verdict,
-        strengths=strengths,
-        improvements=improvements or ["Tighten opening summary into a 1-sentence thesis before diving into details."],
-        sample_strong_answer=question["sample_strong_answer"],
-    )
 
 
 def _round_half_up(numerator: int, denominator: int, weight: int) -> int:
